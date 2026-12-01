@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Screenshot the extension popover in a HEADLESS, fully isolated GNOME Shell (host `sid`, GNOME 46).
+# Screenshot the extension popover in a HEADLESS, fully isolated GNOME Shell (GNOME 46).
 #
 #   bash tests/integration/ext-shot.sh <state-fixture.json> <out.png>
 #

@@ -51,6 +51,23 @@ dbus-run-session -- bash -c 'gjs -m dist/tests/fake-daemon.js tests/fixtures/sta
 
 On Wayland a real session only picks up a new or changed extension after you log out and back in.
 
+### Integration tests and screenshots
+
+The scripts in `tests/integration/` need a real GNOME 46 desktop with PipeWire and the built `dist/`. They use a private session bus and a throw-away config, and they put your default output and microphone back when they finish:
+
+- `smoke.sh` runs the real daemon against real PipeWire and checks buses, routes, delay and the clean shutdown.
+- `ext-shot.sh <fixture.json> <out.png>` screenshots the extension popover in a headless Shell, with the fake daemon.
+- `readme-shots.sh` regenerates the PNGs in `docs/screenshots/` from the real daemon with a demo setup. Machine-specific choices (analog sink, Bluetooth sink, microphone) are `SHOTS_SINK`, `SHOTS_BT_PATTERN` and `SHOTS_MIC_PATTERN`.
+
+They run on the machine that has the desktop. To drive them from another machine, set `SID_MIXER_TEST_HOST` to that machine's ssh host. Nothing in the repository has a default for it:
+
+```bash
+H="${SID_MIXER_TEST_HOST:?set SID_MIXER_TEST_HOST to the ssh host of your GNOME 46 test desktop}"
+npm run build
+rsync -a --delete --exclude node_modules --exclude .git ./ "$H":sid-mixer-test/
+ssh "$H" 'cd sid-mixer-test && bash tests/integration/smoke.sh'
+```
+
 ### Installing your build
 
 `./install.sh` installs the current `dist/` for your user (no root) and `./uninstall.sh` removes it. If `dist/` exists, the installer reuses it, so rebuild with `npm run build` first. Changes to `install.sh` and `uninstall.sh` must pass `bash -n` and `shellcheck`.

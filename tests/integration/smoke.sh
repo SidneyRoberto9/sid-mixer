@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Integration smoke test for sid-mixerd. Runs on a real desktop session (host `sid`):
+# Integration smoke test for sid-mixerd. Runs on a real GNOME 46 desktop session:
 #   rsync the repo there, `npm run build` output (dist/) included, then: bash tests/integration/smoke.sh
 #
 # Safety: the daemon runs on a throw-away session bus (dbus-run-session) with a throw-away config dir.
