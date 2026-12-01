@@ -424,13 +424,13 @@ export class Mixer {
     this.connected = false
     this.disconnectedSince ??= new Date().toISOString()
     this.graph = parseGraph([])
-    this.adopted = false
+    // The loopbacks keep running: pw-dump can end while PipeWire is fine, and when PipeWire is gone they exit by
+    // themselves (canRun keeps them from starting again until it is back). planReconcile sorts out their nodes.
     this.assertedOutput = false
     this.assertedMic = false
     this.systemSeen = -1
     this.controlPushes.clear()
     this.lastSet.clear()
-    this.loops.stopAll()
     this.publish()
   }
 
@@ -606,7 +606,7 @@ export class Mixer {
 
   private canRun(key: string): boolean {
     const bus = this.cfg.buses.find((candidate) => candidate.id === key)
-    return key === SYSTEM_KEY || (bus !== undefined && isBusConnected(this.graph, bus))
+    return this.connected && (key === SYSTEM_KEY || (bus !== undefined && isBusConnected(this.graph, bus)))
   }
 
   private async destroy(ids: number[]): Promise<void> {
