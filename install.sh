@@ -99,7 +99,8 @@ else
   npm run build
 fi
 
-for f in src/daemon/main.js src/app/main.js src/extension/extension.js src/extension/metadata.json shared \
+for f in src/daemon/main.js src/app/main.js src/extension/extension.js src/extension/metadata.json \
+  src/extension/stylesheet.css shared \
   "data/$UNIT" "data/$APP_ID.desktop" "data/icons/$APP_ID.svg"; do
   if [[ ! -e dist/$f ]]; then
     die "dist/$f is missing, so dist/ is incomplete. Delete dist/ and run ./install.sh again to rebuild it."
@@ -120,7 +121,8 @@ cp -r dist/src dist/shared dist/data "$APP_DIR/"
 say "Installing the GNOME Shell extension to $EXT_DIR"
 rm -rf "$EXT_DIR"
 mkdir -p "$EXT_DIR"
-cp -r dist/src/extension/. "$EXT_DIR/"
+# Only what GNOME Shell loads: no .d.ts or other build output.
+(cd dist/src/extension && cp -- *.js metadata.json stylesheet.css "$EXT_DIR/")
 
 say "Installing the launcher and icon"
 mkdir -p "$(dirname "$DESKTOP_FILE")"
