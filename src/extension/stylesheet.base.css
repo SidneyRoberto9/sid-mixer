@@ -230,7 +230,7 @@
   spacing: 4px;
 }
 
-.sid-mixer-db {
+.sid-mixer-volume {
   font-size: {{text-sm}};
   color: {{color-ink}};
 }

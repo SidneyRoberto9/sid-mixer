@@ -30,7 +30,7 @@ export type RowModel = {
   caption: string | null
   icon: IconName
   micMute: boolean
-  volumeDb: number | null
+  volume: number
   muted: boolean
   connected: boolean
   // The mic or bus that is the main microphone: the row shows the "principal" badge.
@@ -64,50 +64,6 @@ export type PopoverModel = {
 }
 
 export type PanelState = "normal" | "micmuted" | "error"
-
-// Fader position (0..1) against dB, piecewise linear through the stops drawn in the Doop Fader component.
-const SILENCE_DB = -60
-const STOPS: [number, number][] = [
-  [SILENCE_DB, 0],
-  [-24, 0.3],
-  [-12, 0.55],
-  [-6, 0.68],
-  [0, 0.8],
-  [6, 1],
-]
-const SILENCE_POS = 0.005
-
-export const dbToPos = (db: number | null): number => {
-  if (db === null || db <= SILENCE_DB) {
-    return 0
-  }
-
-  for (let i = 1; i < STOPS.length; i++) {
-    const [db1, pos1] = STOPS[i] as [number, number]
-    const [db0, pos0] = STOPS[i - 1] as [number, number]
-    if (db <= db1) {
-      return pos0 + ((db - db0) / (db1 - db0)) * (pos1 - pos0)
-    }
-  }
-
-  return 1
-}
-
-export const posToDb = (pos: number): number | null => {
-  if (pos <= SILENCE_POS) {
-    return null
-  }
-
-  for (let i = 1; i < STOPS.length; i++) {
-    const [db1, pos1] = STOPS[i] as [number, number]
-    const [db0, pos0] = STOPS[i - 1] as [number, number]
-    if (pos <= pos1) {
-      return Math.round((db0 + ((pos - pos0) / (pos1 - pos0)) * (db1 - db0)) * 10) / 10
-    }
-  }
-
-  return 6
-}
 
 // Meter fill (0..1): the accent/warn border of the Doop Meter sits at 78 %, clip at 94 %, 0 dBFS = 94 %.
 export const levelToFrac = (db: number): number => Math.min(1, Math.max(0, 0.94 + db * (0.16 / 6)))
@@ -163,7 +119,7 @@ const sourceRow = (source: StateSource, buses: StateBus[]): RowModel => {
     caption: sys?.caption ?? null,
     icon: SOURCE_ICON[source.kind],
     micMute: source.kind === "mic",
-    volumeDb: source.volumeDb,
+    volume: source.volume,
     muted: source.muted,
     connected: source.connected,
     principal: source.isDefaultMic,
@@ -188,7 +144,7 @@ const busRow = (bus: StateBus): RowModel => ({
   caption: null,
   icon: busIcon(bus),
   micMute: false,
-  volumeDb: bus.volumeDb,
+  volume: bus.volume,
   muted: bus.muted,
   connected: bus.connected,
   principal: bus.isDefaultMic,
@@ -223,7 +179,7 @@ const fallbackRows = (state: State): RowModel[] => {
       caption: null,
       icon: "headphones",
       micMute: false,
-      volumeDb: system.volumeDb,
+      volume: system.volume,
       muted: system.muted,
       connected: system.connected,
       principal: false,
@@ -241,7 +197,7 @@ const fallbackRows = (state: State): RowModel[] => {
       caption: null,
       icon: "mic",
       micMute: true,
-      volumeDb: mic ? mic.volumeDb : (micBus?.volumeDb ?? null),
+      volume: mic?.volume ?? micBus?.volume ?? 100,
       muted: mic ? mic.muted : (micBus?.muted ?? false),
       connected: true,
       principal: false,

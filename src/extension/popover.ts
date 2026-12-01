@@ -4,16 +4,14 @@ import Pango from "gi://Pango"
 import St from "gi://St"
 import type { Levels, State } from "../core/types.js"
 import type { MixerClient } from "./client.js"
-import { formatDb } from "./format.js"
+import { formatPercent, percentToPosition, positionToPercent } from "./format.js"
 import { makeIcon, TONES } from "./icons.js"
 import {
   buildPopoverModel,
-  dbToPos,
   formatStats,
   type MicOption,
   type MicSelector,
   type PopoverModel,
-  posToDb,
   type RowModel,
 } from "./viewModel.js"
 import {
@@ -72,13 +70,13 @@ class PopoverRow {
   private captionBox: St.BoxLayout
   private muteButton: St.Button
   private slider = makeFader()
-  private dbLabel = label("sid-mixer-db")
+  private volumeLabel = label("sid-mixer-volume")
   private meter = new LevelMeter()
   private faderRow = new St.BoxLayout({ style_class: "sid-mixer-fader-row" })
   private toggles = new Map<string, St.Button>()
   private syncing = false
   private heldUntil = 0
-  private pendingDb: number | null | undefined
+  private pendingVolume: number | undefined
   private sendId = 0
 
   constructor(
@@ -119,12 +117,12 @@ class PopoverRow {
     this.slider.set_height(20)
     column.add_child(this.slider)
     column.add_child(this.meter.actor)
-    const dbBin = new St.Bin({ y_align: Clutter.ActorAlign.START })
-    dbBin.set_size(72, 20)
-    this.dbLabel.set({ x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.CENTER, x_expand: true })
-    dbBin.set_child(this.dbLabel)
+    const volumeBin = new St.Bin({ y_align: Clutter.ActorAlign.START })
+    volumeBin.set_size(72, 20)
+    this.volumeLabel.set({ x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.CENTER, x_expand: true })
+    volumeBin.set_child(this.volumeLabel)
     this.faderRow.add_child(column)
-    this.faderRow.add_child(dbBin)
+    this.faderRow.add_child(volumeBin)
     this.actor.add_child(this.faderRow)
 
     this.buildToggles()
@@ -168,9 +166,9 @@ class PopoverRow {
 
     if (this.sendId === 0 && GLib.get_monotonic_time() / 1000 >= this.heldUntil) {
       this.syncing = true
-      this.slider.value = dbToPos(model.volumeDb)
+      this.slider.value = percentToPosition(model.volume)
       this.syncing = false
-      this.dbLabel.text = formatDb(model.volumeDb)
+      this.volumeLabel.text = formatPercent(model.volume)
     }
     for (const toggle of model.toggles) {
       const button = this.toggles.get(toggle.busId)
@@ -215,9 +213,9 @@ class PopoverRow {
       return
     }
 
-    const db = posToDb(this.slider.value)
-    this.dbLabel.text = formatDb(db)
-    this.pendingDb = db
+    const percent = positionToPercent(this.slider.value)
+    this.volumeLabel.text = formatPercent(percent)
+    this.pendingVolume = percent
     this.heldUntil = GLib.get_monotonic_time() / 1000 + HOLD_MS
     if (this.sendId === 0) {
       this.sendId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEND_INTERVAL_MS, () => {
@@ -230,9 +228,9 @@ class PopoverRow {
 
   private flush(): void {
     this.clearSend()
-    if (this.pendingDb !== undefined) {
-      this.deps.client.setVolume(this.targetId, this.pendingDb)
-      this.pendingDb = undefined
+    if (this.pendingVolume !== undefined) {
+      this.deps.client.setVolume(this.targetId, this.pendingVolume)
+      this.pendingVolume = undefined
     }
   }
 

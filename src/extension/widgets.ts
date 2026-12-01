@@ -7,7 +7,7 @@ import { gicon, makeIcon } from "./icons.js"
 import type { IconName } from "./viewModel.js"
 import { levelToFrac } from "./viewModel.js"
 
-// Popover geometry (px): 400 wide - 2x1 border - 2x16 padding - 32 icon gutter - 12 gap - 72 dB label.
+// Popover geometry (px): 400 wide - 2x1 border - 2x16 padding - 32 icon gutter - 12 gap - 72 px volume label.
 export const FADER_WIDTH = 250
 const THUMB_WIDTH = 12
 const THUMB_HEIGHT = 16

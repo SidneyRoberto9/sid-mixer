@@ -120,8 +120,8 @@ export class MixerClient {
     this.call("SetRoute", new GLib.Variant("(ssb)", [sourceId, busId, on]))
   }
 
-  setVolume(targetId: string, db: number | null): void {
-    this.call("SetVolume", new GLib.Variant("(sd)", [targetId, db === null ? Number.NEGATIVE_INFINITY : db]))
+  setVolume(targetId: string, percent: number): void {
+    this.call("SetVolume", new GLib.Variant("(su)", [targetId, percent]))
   }
 
   // A virtual bus id or a physical mic's node.name; errors come back on the Error signal's channel, not here.
