@@ -697,19 +697,12 @@ export class MixerWindow implements DialogHost {
     })
     const create = new SidButton(`Criar A1 com ${name}`, "primary", () => {
       create.setLoading(true)
-      this.client
-        .listDevices("output")
-        .then((devices) => {
-          const match =
-            devices.find((device) => device.name === state.gnomeOutputName) ?? devices.find((d) => d.state === "free")
-
-          return match ? this.client.firstRunSetup(match.pwName) : Promise.reject(new Error("Nenhuma saída livre."))
-        })
-        .catch((error: unknown) => {
-          create.setLoading(false)
-          printerr(`sid-mixer: ${errorMessage(error)}`)
-        })
+      this.client.firstRunSetup(state.gnomeOutputPwName ?? "").catch((error: unknown) => {
+        create.setLoading(false)
+        printerr(`sid-mixer: ${errorMessage(error)}`)
+      })
     })
+    create.setEnabled(state.gnomeOutputPwName !== null)
     this.setEmpty(
       emptyState({
         icon: "headphones",
@@ -844,6 +837,7 @@ export class MixerWindow implements DialogHost {
       setVolume: (id: string, db: number | null) => void this.client.setVolume(id, db).catch(() => {}),
       setMute: (id: string, muted: boolean) => void this.client.setMute(id, muted).catch(() => {}),
       openMenu: (anchor: Gtk.Widget, bus: StateBus) => this.openBusMenu(anchor, bus),
+      moveAppInput: (appId: string, micPwName: string) => this.client.moveAppInput(appId, micPwName),
       tooltip: this.tooltip,
     }
     const items = buses.map((bus) => {

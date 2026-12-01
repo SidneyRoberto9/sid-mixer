@@ -1,17 +1,22 @@
 import Gtk from "gi://Gtk?version=4.0"
 import type { StateBus } from "../../core/types.js"
+import { SidButton } from "../dialogs/shell.js"
 import { icon, setIcon } from "../icons.js"
-import { busDetail, busIcon } from "../util.js"
+import { busDetail, busIcon, errorMessage } from "../util.js"
 import { Fader } from "./fader.js"
 import { IconButton } from "./iconButton.js"
 import { InlineError } from "./inlineError.js"
 import type { TooltipService } from "./tooltip.js"
 import { clipped, hbox, setClass, vbox, wrapped } from "./ui.js"
 
+// The sidebar is 400 px: past this the "Usar <mic> no <app>" label is cut instead of widening it.
+const MOVE_LABEL_CHARS = 32
+
 export type BusRowHandlers = {
   setVolume: (targetId: string, db: number | null) => void
   setMute: (targetId: string, muted: boolean) => void
   openMenu: (anchor: Gtk.Widget, bus: StateBus) => void
+  moveAppInput: (appSourceId: string, sourcePwName: string) => Promise<void>
   tooltip: TooltipService
 }
 
@@ -29,9 +34,13 @@ export class BusRow {
   private readonly more: IconButton
   private readonly notice = vbox([], 0)
   private warning: InlineError | null = null
+  private moveApp: SidButton | null = null
   private failure: InlineError | null = null
 
-  constructor(bus: StateBus, handlers: BusRowHandlers) {
+  constructor(
+    bus: StateBus,
+    private readonly handlers: BusRowHandlers
+  ) {
     this.bus = bus
     this.fader = new Fader({
       orientation: "horizontal",
@@ -121,6 +130,7 @@ export class BusRow {
       if (this.warning) {
         this.notice.remove(this.warning.root)
         this.warning = null
+        this.moveApp = null
       }
       this.notice.set_visible(this.failure !== null)
 
@@ -131,10 +141,29 @@ export class BusRow {
     const text = `O ${warning.byApp} está usando o mic do ${device}, então ele caiu para o modo chamada e o som piorou.`
     if (!this.warning) {
       this.warning = new InlineError(text, "warn", 34)
+      this.moveApp = new SidButton("", "secondary", () => this.moveCapture())
+      this.moveApp.limitWidth(MOVE_LABEL_CHARS)
+      this.warning.addAction(this.moveApp.root)
       this.notice.append(this.warning.root)
     } else {
       this.warning.setText(text)
     }
+    this.moveApp?.root.set_visible(warning.appSourceId !== null && warning.suggestedMicPwName !== null)
+    this.moveApp?.setLabel(`Usar ${warning.suggestedMicName ?? "outro mic"} no ${warning.byApp}`)
     this.notice.set_visible(true)
+  }
+
+  // Moves the app's recording to the suggested microphone; the warning goes away with the next state.
+  private moveCapture(): void {
+    const warning = this.bus.warning
+    if (warning?.appSourceId == null || warning.suggestedMicPwName === null) {
+      return
+    }
+
+    this.moveApp?.setLoading(true)
+    this.handlers
+      .moveAppInput(warning.appSourceId, warning.suggestedMicPwName)
+      .catch((error: unknown) => this.showError(errorMessage(error)))
+      .finally(() => this.moveApp?.setLoading(false))
   }
 }

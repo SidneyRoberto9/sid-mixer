@@ -1,4 +1,5 @@
 import Gtk from "gi://Gtk?version=4.0"
+import Pango from "gi://Pango"
 import type { State } from "../../core/types.js"
 import type { MixerClient } from "../client.js"
 import { IconButton } from "../widgets/iconButton.js"
@@ -88,6 +89,12 @@ export class SidButton {
 
   setEnabled(enabled: boolean): void {
     this.root.set_sensitive(enabled)
+  }
+
+  // Keeps a long, dynamic label from stretching its container: it is cut in the middle past this many characters.
+  limitWidth(chars: number): void {
+    this.caption.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+    this.caption.set_max_width_chars(chars)
   }
 
   setLoading(loading: boolean): void {

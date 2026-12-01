@@ -229,6 +229,14 @@ export class MixerClient {
     return this.call("MakeDefaultOutput", null).then(() => {})
   }
 
+  releaseDefaultOutput(): Promise<void> {
+    return this.call("ReleaseDefaultOutput", null).then(() => {})
+  }
+
+  moveAppInput(appSourceId: string, sourcePwName: string): Promise<void> {
+    return this.run("MoveAppInput", "(ss)", [appSourceId, sourcePwName])
+  }
+
   setDefaultMic(busId: string): Promise<void> {
     return this.run("SetDefaultMic", "(s)", [busId])
   }

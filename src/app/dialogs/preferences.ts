@@ -91,12 +91,11 @@ export const openPreferences = (host: DialogHost): void => {
   }
 
   output.onToggle = (on) => {
-    if (on) {
-      host.client.makeDefaultOutput().catch((error: unknown) => fail(errorMessage(error), false))
-    } else {
-      fail("Para voltar à saída anterior, escolha outra saída em Configurações › Som do GNOME.", false)
-      output.set(true, false)
-    }
+    const call = on ? host.client.makeDefaultOutput() : host.client.releaseDefaultOutput()
+    call.catch((error: unknown) => {
+      fail(errorMessage(error), false)
+      output.set(!on, false)
+    })
   }
   mic.onChange = (busId) => {
     host.client.setDefaultMic(busId).catch((error: unknown) => fail(errorMessage(error), false))
