@@ -1,0 +1,7 @@
+{
+  "uuid": "sid-mixer@sidneyroberto9.github.io",
+  "name": "sid-mixer",
+  "description": "Voicemeeter-style audio mixer for GNOME on PipeWire",
+  "shell-version": ["46"],
+  "url": "https://github.com/SidneyRoberto9/sid-mixer"
+}
