@@ -139,6 +139,8 @@ class PopoverRow {
       this.actor.add_style_pseudo_class("disconnected")
     }
 
+    this.muteButton.visible = model.controls
+    this.faderRow.visible = model.controls
     this.faderRow.opacity = !model.connected ? DISCONNECTED_FADER_OPACITY : model.muted ? MUTED_FADER_OPACITY : 255
     this.faderRow.reactive = model.connected
     this.slider.reactive = model.connected
@@ -287,6 +289,7 @@ export class Popover {
   private dirty = true
   private visible = false
   private dragging = 0
+  private launchHint = false
   private signature = ""
   private rows = new Map<string, PopoverRow>()
   private rowActors: Clutter.Actor[] = []
@@ -337,7 +340,32 @@ export class Popover {
     } else {
       this.stopRetry()
       this.setLevels({})
+      this.launchHint = false
+      this.signature = ""
     }
+  }
+
+  // The launcher of the mixer window is not installed: say how to get it, in the place the rows were.
+  showLaunchHint(): void {
+    this.launchHint = true
+    this.signature = "hint:launch"
+    this.body.destroy_all_children()
+    this.rows.clear()
+    this.rowActors = []
+    const back = actionButton("Voltar", "secondary")
+    back.connect("clicked", () => {
+      this.launchHint = false
+      this.signature = ""
+      this.render()
+    })
+    this.body.add_child(
+      emptyState({
+        icon: "alert",
+        title: "O mixer não está instalado",
+        text: "Instale o sid-mixer com ./install.sh",
+        action: back,
+      })
+    )
   }
 
   setLevels(levels: Levels): void {
@@ -347,7 +375,7 @@ export class Popover {
   }
 
   private render(): void {
-    if (this.dragging > 0 || this.state === undefined) {
+    if (this.dragging > 0 || this.state === undefined || this.launchHint) {
       return
     }
 

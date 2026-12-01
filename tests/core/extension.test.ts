@@ -119,3 +119,55 @@ test("embedded icon colours mirror the design tokens", () => {
     assert.equal(match?.[1]?.toUpperCase(), tokens[token]?.toUpperCase(), tone)
   }
 })
+
+test("popover fallback: the default output row only has a fader and mute while sid-mixer is the default output", () => {
+  const off = buildPopoverModel(fixture("firstrun")).sections[0]?.rows[0]
+  assert.equal(off?.title, "Saída padrão")
+  assert.equal(off?.controls, false)
+  const on = fixture("firstrun")
+  on.isDefaultOutput = true
+  assert.equal(buildPopoverModel(on).sections[0]?.rows[0]?.controls, true)
+  assert.equal(buildPopoverModel(on).sections[0]?.rows[0]?.targetId, "system")
+})
+
+test("popover fallback: the default input row follows GNOME's real default microphone, not the first one found", () => {
+  const state = fixture("firstrun")
+  const first = state.sources.find((s) => s.kind === "mic")
+  assert.ok(first)
+  const second = {
+    ...first,
+    id: "alsa_input.usb-Shure",
+    pwName: "alsa_input.usb-Shure",
+    name: "Shure SM7B",
+    volumeDb: -9,
+  }
+  state.sources.push(second)
+  state.gnomeInputPwName = second.id
+  state.gnomeInputName = "Shure SM7B original"
+  const row = buildPopoverModel(state).sections[0]?.rows[1]
+  assert.equal(row?.title, "Entrada padrão")
+  assert.equal(row?.targetId, second.id)
+  assert.equal(row?.detail, "Shure SM7B")
+  assert.equal(row?.volumeDb, -9)
+  assert.equal(row?.controls, true)
+})
+
+test("popover fallback: no default input row when GNOME's default microphone is unknown and no mic bus is set", () => {
+  const state = fixture("firstrun")
+  state.gnomeInputPwName = null
+  state.gnomeInputName = null
+  assert.deepEqual(
+    buildPopoverModel(state).sections[0]?.rows.map((r) => r.title),
+    ["Saída padrão"]
+  )
+})
+
+test("popover fallback: the default input row falls back to the default mic bus only without a known GNOME microphone", () => {
+  const state = fixture("default")
+  state.firstRun = true
+  state.gnomeInputPwName = null
+  state.gnomeInputName = null
+  const row = buildPopoverModel(state).sections[0]?.rows[1]
+  assert.equal(row?.targetId, state.defaultMicBus)
+  assert.equal(row?.detail, state.buses.find((b) => b.id === state.defaultMicBus)?.label)
+})

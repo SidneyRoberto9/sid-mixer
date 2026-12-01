@@ -6,7 +6,9 @@
 # Run from the repo root on a machine that has gnome-shell 46, gjs and dbus-run-session, after `npm run build`.
 # Nothing of the real session is touched: private session bus (dbus-run-session), keyfile gsettings backend and
 # XDG_DATA_HOME/XDG_CONFIG_HOME/XDG_CACHE_HOME under ./xdg, its own Wayland socket, and the fake daemon instead of
-# sid-mixerd. The extension's SID_MIXER_SCREENSHOT hook (src/extension/devShot.ts) opens the popover and saves the PNG.
+# sid-mixerd. The extension's SID_MIXER_SCREENSHOT hook (src/extension/devShot.ts, imported dynamically and only when that
+# variable is set) opens the popover and saves the PNG. devShot.js is not in the installed extension or the pack zip, so
+# this script copies the whole of dist/src/extension, devShot.js included.
 set -euo pipefail
 
 FIXTURE=${1:?usage: ext-shot.sh <state-fixture.json> <out.png>}

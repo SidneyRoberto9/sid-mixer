@@ -30,6 +30,8 @@ export type RowModel = {
   volumeDb: number | null
   muted: boolean
   connected: boolean
+  // False: the row only names something (no fader, no mute), e.g. a default output sid-mixer does not control.
+  controls: boolean
   toggles: ToggleModel[]
 }
 
@@ -148,6 +150,7 @@ const sourceRow = (source: StateSource, buses: StateBus[]): RowModel => {
     volumeDb: source.volumeDb,
     muted: source.muted,
     connected: source.connected,
+    controls: true,
     toggles: toggles(source, buses),
   }
 }
@@ -171,6 +174,7 @@ const busRow = (bus: StateBus): RowModel => ({
   volumeDb: bus.volumeDb,
   muted: bus.muted,
   connected: bus.connected,
+  controls: true,
   toggles: [],
 })
 
@@ -183,8 +187,8 @@ const pinnedSources = (state: State): StateSource[] =>
 
 const fallbackRows = (state: State): RowModel[] => {
   const system = state.sources.find((s) => s.kind === "system")
-  const micBus = state.buses.find((bus) => bus.id === state.defaultMicBus)
-  const mic = state.sources.find((s) => s.kind === "mic" && s.connected)
+  const mic = state.sources.find((s) => s.kind === "mic" && s.connected && s.id === state.gnomeInputPwName)
+  const micBus = mic ? undefined : state.buses.find((bus) => bus.id === state.defaultMicBus)
   const rows: RowModel[] = []
   if (system) {
     rows.push({
@@ -198,21 +202,24 @@ const fallbackRows = (state: State): RowModel[] => {
       volumeDb: system.volumeDb,
       muted: system.muted,
       connected: system.connected,
+      // Som do sistema only is GNOME's output while sid-mixer is the default: otherwise its fader would move nothing.
+      controls: state.isDefaultOutput,
       toggles: [],
     })
   }
-  if (micBus || mic) {
+  if (mic || micBus) {
     rows.push({
       key: "default:in",
-      targetId: micBus?.id ?? mic?.id ?? "",
+      targetId: mic?.id ?? micBus?.id ?? "",
       title: "Entrada padrão",
-      detail: micBus?.label ?? mic?.name ?? "",
+      detail: mic?.name ?? micBus?.label ?? "",
       caption: null,
       icon: "mic",
       micMute: true,
-      volumeDb: micBus ? micBus.volumeDb : (mic?.volumeDb ?? null),
-      muted: micBus ? micBus.muted : (mic?.muted ?? false),
+      volumeDb: mic ? mic.volumeDb : (micBus?.volumeDb ?? null),
+      muted: mic ? mic.muted : (micBus?.muted ?? false),
       connected: true,
+      controls: true,
       toggles: [],
     })
   }

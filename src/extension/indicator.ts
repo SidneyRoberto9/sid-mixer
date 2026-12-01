@@ -1,5 +1,4 @@
 import Gio from "gi://Gio"
-import GLib from "gi://GLib"
 import St from "gi://St"
 import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js"
 import type * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js"
@@ -72,22 +71,16 @@ export class Indicator {
   }
 
   private openMixer(): void {
-    this.button.menu.close(false)
     const app = Gio.DesktopAppInfo.new(`${APP_ID}.desktop`)
     try {
       if (app?.launch([], global.create_app_launch_context(0, -1))) {
+        this.button.menu.close(false)
         return
       }
-    } catch {
-      // fall through to the direct launch
-    }
-
-    const script = GLib.build_filenamev([GLib.get_user_data_dir(), "sid-mixer", "src", "app", "main.js"])
-    try {
-      Gio.Subprocess.new(["gjs", "-m", script], Gio.SubprocessFlags.NONE)
     } catch (error) {
       // biome-ignore lint/suspicious/noConsole: extensions report failures to the shell journal
       console.error(`sid-mixer: cannot start the mixer window: ${error}`)
     }
+    this.popover.showLaunchHint()
   }
 }
