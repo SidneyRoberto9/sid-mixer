@@ -29,6 +29,7 @@ DPID=""
 DGROUP="" # the daemon's process group (it is its own leader); cleanup signals this group only
 FPID=""
 EXTRA=""
+STORM=""
 
 # ---------- helpers ----------
 
@@ -153,6 +154,21 @@ stop_daemon_group() {
   wait_until 5 "no sid-mixer.* node left after the group SIGTERM" zero_sid_nodes
 }
 
+# Every pw-metadata run binds the "default" metadata, and PipeWire 1.0.5 drops a metadata change for a listener that is
+# already bound while any bind is pending. A few of them in a loop make pw-dump --monitor miss the daemon's own default
+# changes, which is what wpctl's bind does on a busy desktop (see syncMetadata in src/core/pwview.ts).
+bind_storm() {
+  local i
+  for i in 1 2 3 4; do
+    (while :; do pw-metadata -n default 0 >/dev/null 2>&1; done) &
+    STORM="$STORM $!"
+  done
+}
+bind_storm_end() {
+  [ -n "$STORM" ] && { kill $STORM 2>/dev/null || true; }
+  STORM=""
+}
+
 restore_defaults() { # safety net for a step that died half way
   local id
   if [ -n "${ORIG_sink:-}" ] && { [ "$(default_of sink)" != "$ORIG_sink" ] || [ "$(configured_of sink)" != "$ORIG_csink" ]; }; then
@@ -171,6 +187,7 @@ cleanup() {
   [ -n "$DPID" ] && kill -TERM "$DPID" 2>/dev/null && wait "$DPID" 2>/dev/null
   [ -n "$EXTRA" ] && kill "$EXTRA" 2>/dev/null
   [ -n "$FPID" ] && kill "$FPID" 2>/dev/null
+  bind_storm_end
   pkill -f -- 'levels-probe.js' 2>/dev/null
   # Whatever the daemon left behind (its loopbacks, pw-dump) is in its own process group. Never pkill by name: that
   # would also hit another sid-mixerd running in the same PipeWire.
@@ -483,8 +500,11 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   eq "$(configured_of source)" "$ORIG_csource" || fail "configured source left at $(configured_of source)"
 
   step "restart re-asserts the defaults; removing the default mic and the last output restores them (Review Focus 5)"
+  bind_storm
   start_daemon
   wait_until 20 "default sink asserted again" default_is sink sid-mixer.system
+  bind_storm_end
+  wait_until 15 "state says isDefaultOutput after the restart, whatever crowded the metadata binds" state_is .isDefaultOutput true
   eq "$(sj '.gnomeOutputPwName')" "$ORIG_sink" || fail "gnomeOutputPwName lost while sid-mixer is the default: $(sj '.gnomeOutputPwName')"
   wait_until 20 "default source asserted again" default_is source "$MAIN"
   WANT_MIC=$MIC
