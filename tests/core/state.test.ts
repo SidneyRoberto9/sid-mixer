@@ -1,0 +1,396 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import { defaultConfig } from "../../src/core/config.js"
+import { parseGraph } from "../../src/core/pwgraph.js"
+import { buildState, type Runtime } from "../../src/core/state.js"
+import type { Bus, Config, Graph, State, StateBus, StateSource } from "../../src/core/types.js"
+
+const dump: object[] = JSON.parse(
+  readFileSync(new URL("../../../tests/fixtures/pwdump-sid.json", import.meta.url), "utf8")
+)
+const snapshot: State = JSON.parse(
+  readFileSync(new URL("../../../tests/fixtures/state-real.json", import.meta.url), "utf8")
+)
+
+const EDIFIER = "bluez_output.00_11_22_33_44_55.1"
+const ANALOG = "alsa_output.pci-0000_04_00.6.analog-stereo"
+const SNOWBALL = "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-fallback"
+const INTERNAL_MIC = "alsa_input.pci-0000_04_00.6.analog-stereo"
+const CHROME = "app:Google Chrome"
+const ABSENT_HEADSET = "bluez_output.AA_BB_CC_DD_EE_FF.1"
+
+const runtime: Runtime = {
+  pipewireVersion: "1.0.5",
+  connected: true,
+  disconnectedSince: null,
+  gnomeOutputName: "EDIFIER W800BT Plus",
+  autostart: true,
+}
+
+type Fake = {
+  id: number
+  name: string
+  mediaClass: string
+  in?: string[]
+  out?: string[]
+  props?: Record<string, string | number>
+  params?: Record<string, object[]>
+}
+
+const fakePort = (nodeId: number, direction: "in" | "out", index: number, channel: string) => ({
+  id: nodeId * 10 + (direction === "in" ? 0 : 5) + index,
+  type: "PipeWire:Interface:Port",
+  info: { direction: direction === "in" ? "input" : "output", props: { "node.id": nodeId, "audio.channel": channel } },
+})
+
+const fakeNode = (n: Fake): object[] => [
+  {
+    id: n.id,
+    type: "PipeWire:Interface:Node",
+    info: { props: { "node.name": n.name, "media.class": n.mediaClass, ...n.props }, params: n.params },
+  },
+  ...(n.in ?? []).map((channel, i) => fakePort(n.id, "in", i, channel)),
+  ...(n.out ?? []).map((channel, i) => fakePort(n.id, "out", i, channel)),
+]
+
+const fakeLink = (id: number, outPort: number, inPort: number) => ({
+  id,
+  type: "PipeWire:Interface:Link",
+  info: { "output-port-id": outPort, "input-port-id": inPort },
+})
+
+const STEREO = ["FL", "FR"]
+const graphWith = (nodes: Fake[], extra: object[] = []): Graph =>
+  parseGraph([...dump, ...nodes.flatMap(fakeNode), ...extra])
+
+const withDefaultSink = (name: string): Graph =>
+  parseGraph(
+    dump.map((o) => {
+      const meta = o as { type: string; props?: Record<string, unknown>; metadata?: { key: string }[] }
+      if (meta.type !== "PipeWire:Interface:Metadata" || meta.props?.["metadata.name"] !== "default") {
+        return o
+      }
+      const metadata = (meta.metadata ?? []).map((e) =>
+        e.key === "default.audio.sink" ? { ...e, value: { name } } : e
+      )
+      return { ...meta, metadata }
+    })
+  )
+
+const hardware = (id: string, alias: string, devicePwName: string): Bus => ({
+  id,
+  kind: "hardware",
+  alias,
+  devicePwName,
+  delayMs: 0,
+  volumeDb: 0,
+  muted: false,
+  pinned: true,
+})
+const virtual = (id: string, alias = ""): Bus => ({ ...hardware(id, alias, ""), kind: "virtual", devicePwName: null })
+
+const realConfig = (): Config => ({
+  ...defaultConfig(),
+  firstRunDone: true,
+  buses: [hardware("A1", "Fone", EDIFIER), hardware("A2", "Caixas", ANALOG), virtual("B2", "Chamada")],
+  routes: { system: { A1: true, A2: true }, [SNOWBALL]: { B2: true } },
+  order: { inputs: [], apps: [], buses: ["A1", "A2", "B2"] },
+  prefs: { ...defaultConfig().prefs, defaultOutput: true, defaultMicBus: "B2" },
+})
+
+const withBuses = (buses: Bus[], over: Partial<Config> = {}): Config => ({ ...defaultConfig(), buses, ...over })
+
+const source = (state: State, id: string): StateSource => {
+  const found = state.sources.find((s) => s.id === id)
+  assert.ok(found, `source ${id} missing`)
+  return found
+}
+const busOf = (state: State, id: string): StateBus => {
+  const found = state.buses.find((b) => b.id === id)
+  assert.ok(found, `bus ${id} missing`)
+  return found
+}
+
+test("buildState on the real graph and the test config matches the stored snapshot", () => {
+  assert.deepEqual(buildState(parseGraph(dump), realConfig(), runtime), snapshot)
+})
+
+test("buildState suggests delays from the real reported latencies", () => {
+  const state = buildState(parseGraph(dump), realConfig(), runtime)
+  assert.deepEqual(
+    state.buses.map((b) => [b.id, b.suggestedDelayMs]),
+    [
+      ["A1", 0],
+      ["A2", 150],
+      ["B2", null],
+    ]
+  )
+})
+
+test("buildState labels a bus by id alone or by id and alias", () => {
+  const state = buildState(parseGraph(dump), withBuses([virtual("B5"), virtual("B2", "Chamada")]), runtime)
+  assert.equal(busOf(state, "B5").label, "B5")
+  assert.equal(busOf(state, "B2").label, "B2 · Chamada")
+})
+
+test("buildState disables the routes of a bus whose device is absent and brings them back on reconnect", () => {
+  const cfg = withBuses([hardware("A1", "Fone", EDIFIER), hardware("A2", "", ABSENT_HEADSET)], {
+    routes: { system: { A1: true, A2: true }, [SNOWBALL]: { A2: true } },
+  })
+  const gone = buildState(parseGraph(dump), cfg, runtime)
+  assert.equal(busOf(gone, "A2").connected, false)
+  assert.equal(busOf(gone, "A1").connected, true)
+  for (const s of gone.sources) {
+    assert.equal(s.routes.A2, "disabled", `${s.id} A2`)
+    assert.deepEqual(Object.keys(s.routes).sort(), ["A1", "A2"])
+  }
+  assert.equal(source(gone, "system").routes.A1, "on")
+  assert.equal(source(gone, "system").routes.A2, "disabled")
+
+  const headset: Fake = { id: 400, name: ABSENT_HEADSET, mediaClass: "Audio/Sink", in: STEREO }
+  const back = buildState(graphWith([headset]), cfg, runtime)
+  assert.equal(busOf(back, "A2").connected, true)
+  assert.equal(source(back, "system").routes.A2, "on")
+  assert.equal(source(back, SNOWBALL).routes.A2, "on")
+  assert.equal(source(back, SNOWBALL).routes.A1, "off")
+})
+
+test("buildState keeps a virtual bus connected and shows an absent hardware device by its name", () => {
+  const cfg = withBuses([hardware("A1", "", ABSENT_HEADSET), virtual("B1")])
+  const state = buildState(parseGraph([]), cfg, {
+    ...runtime,
+    connected: false,
+    disconnectedSince: "2026-12-01T10:00:00Z",
+  })
+  assert.equal(busOf(state, "B1").connected, true)
+  assert.equal(busOf(state, "B1").device, null)
+  assert.deepEqual(busOf(state, "A1").device, {
+    pwName: ABSENT_HEADSET,
+    name: ABSENT_HEADSET,
+    bluetooth: true,
+    profile: null,
+    rate: null,
+    latencyMs: null,
+  })
+  assert.deepEqual(state.pipewire, {
+    connected: false,
+    version: "1.0.5",
+    rate: null,
+    disconnectedSince: "2026-12-01T10:00:00Z",
+  })
+})
+
+test("buildState reports the system source as default only when the graph default sink is sid-mixer.system", () => {
+  const notDefault = buildState(parseGraph(dump), realConfig(), runtime)
+  assert.equal(notDefault.isDefaultOutput, false)
+  assert.equal(source(notDefault, "system").detail, "sid-mixer não é o padrão")
+
+  const isDefault = buildState(withDefaultSink("sid-mixer.system"), realConfig(), runtime)
+  assert.equal(isDefault.isDefaultOutput, true)
+  assert.equal(source(isDefault, "system").detail, "saída padrão do GNOME")
+  assert.equal(isDefault.gnomeOutputName, "EDIFIER W800BT Plus")
+})
+
+test("buildState names the system source, microphones and apps", () => {
+  const cfg = realConfig()
+  cfg.sources[SNOWBALL] = { name: "Microfone" }
+  const state = buildState(parseGraph(dump), cfg, runtime)
+  assert.deepEqual(
+    { ...source(state, "system"), routes: {} },
+    {
+      id: "system",
+      kind: "system",
+      group: "inputs",
+      name: "Som do sistema",
+      originalName: "Som do sistema",
+      detail: "sid-mixer não é o padrão",
+      pwName: "sid-mixer.system",
+      connected: true,
+      muted: false,
+      volumeDb: 0,
+      routes: {},
+      pinned: true,
+      hidden: false,
+      rememberRoutes: true,
+      rateNote: null,
+    }
+  )
+  const mic = source(state, SNOWBALL)
+  assert.deepEqual(
+    [mic.kind, mic.group, mic.name, mic.originalName, mic.detail, mic.pwName, mic.connected],
+    ["mic", "inputs", "Microfone", "Blue Snowball Mono", "entrada", SNOWBALL, true]
+  )
+  const chrome = source(state, CHROME)
+  assert.deepEqual(
+    [chrome.kind, chrome.group, chrome.name, chrome.originalName, chrome.detail, chrome.pwName],
+    ["app", "apps", "Google Chrome", "Google Chrome", "Playback", "Google Chrome"]
+  )
+})
+
+test("buildState falls back to reproduzindo for an app without a media name and marks Bluetooth inputs", () => {
+  const nodes: Fake[] = [
+    {
+      id: 410,
+      name: "discord.stream",
+      mediaClass: "Stream/Output/Audio",
+      out: STEREO,
+      props: { "application.name": "Discord" },
+    },
+    { id: 411, name: "bluez_input.AA.0", mediaClass: "Audio/Source", out: ["MONO"], props: { "device.api": "bluez5" } },
+  ]
+  const state = buildState(graphWith(nodes), withBuses([]), runtime)
+  assert.equal(source(state, "app:Discord").detail, "reproduzindo")
+  assert.equal(source(state, "bluez_input.AA.0").detail, "Bluetooth · entrada")
+})
+
+test("buildState reads volume and mute from the config first and the live node otherwise", () => {
+  const cfg = realConfig()
+  cfg.sources[SNOWBALL] = { volumeDb: null, muted: true }
+  cfg.sources.system = { volumeDb: -6 }
+  const state = buildState(parseGraph(dump), cfg, runtime)
+  assert.equal(source(state, SNOWBALL).volumeDb, null)
+  assert.equal(source(state, SNOWBALL).muted, true)
+  assert.equal(source(state, "system").volumeDb, -6)
+  assert.equal(source(state, INTERNAL_MIC).muted, false)
+})
+
+test("buildState lists a remembered hardware source that is not in the graph as disconnected", () => {
+  const cfg = withBuses([virtual("B1")], {
+    routes: { "alsa_input.usb-gone": { B1: true }, "alsa_input.unrouted": { B1: false } },
+    sources: { "alsa_input.renamed": { name: "Interface" }, "alsa_input.flag-only": { pinned: false } },
+  })
+  const state = buildState(parseGraph(dump), cfg, runtime)
+  const gone = source(state, "alsa_input.usb-gone")
+  assert.deepEqual(
+    [gone.kind, gone.group, gone.connected, gone.detail, gone.name, gone.routes],
+    ["mic", "inputs", false, "desconectado", "alsa_input.usb-gone", { B1: "on" }]
+  )
+  const renamed = source(state, "alsa_input.renamed")
+  assert.deepEqual([renamed.name, renamed.connected, renamed.detail], ["Interface", false, "desconectado"])
+  assert.equal(
+    state.sources.some((s) => s.id === "alsa_input.unrouted" || s.id === "alsa_input.flag-only"),
+    false
+  )
+})
+
+test("buildState orders saved ids first, drops absent ones and appends new ones", () => {
+  const discord: Fake = {
+    id: 410,
+    name: "discord.stream",
+    mediaClass: "Stream/Output/Audio",
+    out: STEREO,
+    props: { "application.name": "Discord" },
+  }
+  const cfg = withBuses([virtual("B1"), virtual("B2")], {
+    order: { inputs: [SNOWBALL, "alsa_input.gone", "system"], apps: ["app:Spotify", CHROME], buses: ["B2", "B1"] },
+  })
+  const state = buildState(graphWith([discord]), cfg, runtime)
+  assert.deepEqual(state.order, {
+    inputs: [SNOWBALL, "system", INTERNAL_MIC],
+    apps: [CHROME, "app:Discord"],
+    buses: ["B2", "B1"],
+  })
+})
+
+test("buildState puts the system source first when nothing was ordered yet", () => {
+  const state = buildState(parseGraph(dump), withBuses([]), runtime)
+  assert.equal(state.order.inputs[0], "system")
+  assert.deepEqual([...state.order.inputs].sort(), ["system", INTERNAL_MIC, SNOWBALL].sort())
+  assert.deepEqual(state.order.apps, [CHROME])
+})
+
+const HFP_NODES: Fake[] = [
+  { id: 901, name: "bluez_output.CC_DD.1", mediaClass: "Audio/Sink", in: ["MONO"], props: { "device.id": 900 } },
+  { id: 902, name: "bluez_input.CC_DD.0", mediaClass: "Audio/Source", out: ["MONO"], props: { "device.id": 900 } },
+  {
+    id: 903,
+    name: "discord.capture",
+    mediaClass: "Stream/Input/Audio",
+    in: ["MONO"],
+    props: { "application.name": "Discord" },
+  },
+]
+const hfpDevice = (profile: string) => ({
+  id: 900,
+  type: "PipeWire:Interface:Device",
+  info: { props: { "device.api": "bluez5" }, params: { Profile: [{ name: profile }] } },
+})
+const headsetCfg = () => withBuses([hardware("A1", "Fone", "bluez_output.CC_DD.1")])
+
+test("buildState warns about HFP with the app that holds the headset microphone", () => {
+  const capture = fakeLink(950, 9025, 9030)
+  const state = buildState(graphWith(HFP_NODES, [hfpDevice("headset-head-unit"), capture]), headsetCfg(), runtime)
+  assert.deepEqual(busOf(state, "A1").warning, { kind: "hfp", byApp: "Discord" })
+  assert.equal(busOf(state, "A1").device?.profile, "hfp")
+})
+
+test("buildState has no HFP warning on A2DP or when no app holds the microphone", () => {
+  const capture = fakeLink(950, 9025, 9030)
+  const a2dp = buildState(graphWith(HFP_NODES, [hfpDevice("a2dp-sink"), capture]), headsetCfg(), runtime)
+  assert.equal(busOf(a2dp, "A1").warning, null)
+  const idle = buildState(graphWith(HFP_NODES, [hfpDevice("headset-head-unit")]), headsetCfg(), runtime)
+  assert.equal(busOf(idle, "A1").warning, null)
+})
+
+test("buildState formats a sample-rate note with a decimal comma for devices that are not at 48 kHz", () => {
+  const nodes: Fake[] = [
+    {
+      id: 420,
+      name: "alsa_output.cd",
+      mediaClass: "Audio/Sink",
+      in: STEREO,
+      params: { Format: [{ rate: 44100 }] },
+    },
+    {
+      id: 421,
+      name: "alsa_input.hires",
+      mediaClass: "Audio/Source",
+      out: STEREO,
+      params: { Format: [{ rate: 96000 }] },
+    },
+  ]
+  const cfg = withBuses([hardware("A1", "", "alsa_output.cd"), hardware("A2", "", EDIFIER), virtual("B1")])
+  const state = buildState(graphWith(nodes), cfg, runtime)
+  assert.equal(busOf(state, "A1").rateNote, "44,1 kHz → 48 kHz")
+  assert.equal(busOf(state, "A2").rateNote, null)
+  assert.equal(busOf(state, "B1").rateNote, null)
+  assert.equal(source(state, "alsa_input.hires").rateNote, "96 kHz → 48 kHz")
+  assert.equal(source(state, SNOWBALL).rateNote, null)
+})
+
+test("buildState counts routed sources per bus, leaving the system source out", () => {
+  const cfg = realConfig()
+  cfg.routes = {
+    system: { A1: true, A2: true },
+    [SNOWBALL]: { A1: true, B2: true },
+    [INTERNAL_MIC]: { A1: true, B2: false },
+    [CHROME]: { A1: true },
+    "alsa_input.usb-gone": { A1: true },
+  }
+  const state = buildState(parseGraph(dump), cfg, runtime)
+  assert.deepEqual(
+    state.buses.map((b) => [b.id, b.sourcesCount]),
+    [
+      ["A1", 4],
+      ["A2", 0],
+      ["B2", 1],
+    ]
+  )
+})
+
+test("buildState passes the runtime and preference flags through", () => {
+  const cfg = withBuses([virtual("B1"), virtual("B2")], {
+    prefs: { ...defaultConfig().prefs, defaultMicBus: "B2" },
+  })
+  const state = buildState(parseGraph(dump), cfg, { ...runtime, autostart: false })
+  assert.equal(state.version, 1)
+  assert.equal(state.firstRun, true)
+  assert.equal(state.autostart, false)
+  assert.equal(state.defaultMicBus, "B2")
+  assert.deepEqual(
+    state.buses.map((b) => b.isDefaultMic),
+    [false, true]
+  )
+  assert.deepEqual(state.pipewire, { connected: true, version: "1.0.5", rate: 48000, disconnectedSince: null })
+})
