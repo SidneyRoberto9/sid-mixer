@@ -505,6 +505,7 @@ export class Mixer {
     if (this.stopping) {
       return
     }
+    this.monitor.setMetadataPoll(this.cfg.prefs.defaultOutput || this.cfg.prefs.defaultMic !== null)
     if (!this.connected) {
       this.publish()
       return

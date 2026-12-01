@@ -37,24 +37,30 @@ export class PwMonitor {
 
   start(): void {
     this.stopped = false
-    this.poll = GLib.timeout_add(GLib.PRIORITY_DEFAULT, METADATA_SYNC_MS, () => {
-      if (this.syncing === null) {
-        void this.resyncMetadata()
-      }
-      return GLib.SOURCE_CONTINUE
-    })
     this.spawn()
   }
 
   stop(): void {
     this.stopped = true
-    if (this.poll !== 0) {
-      GLib.source_remove(this.poll)
-      this.poll = 0
-    }
+    this.setMetadataPoll(false)
     this.cancel()
     this.proc?.force_exit()
     this.proc = null
+  }
+
+  // Each poll is a pw-dump, a new PipeWire client: only worth it while the daemon holds a default it must keep.
+  setMetadataPoll(on: boolean): void {
+    if (on && this.poll === 0 && !this.stopped) {
+      this.poll = GLib.timeout_add(GLib.PRIORITY_DEFAULT, METADATA_SYNC_MS, () => {
+        if (this.syncing === null) {
+          void this.resyncMetadata()
+        }
+        return GLib.SOURCE_CONTINUE
+      })
+    } else if (!on && this.poll !== 0) {
+      GLib.source_remove(this.poll)
+      this.poll = 0
+    }
   }
 
   private cancel(): void {
