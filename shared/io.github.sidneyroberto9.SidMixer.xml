@@ -1,0 +1,95 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="io.github.sidneyroberto9.SidMixer">
+    <!-- State and Levels are JSON strings; see the State contract in the plan. -->
+    <method name="GetState">
+      <arg type="s" name="state" direction="out"/>
+    </method>
+    <!-- direction: "output" | "input". Returns [{pwName,name,bluetooth,state:"free"|"taken"|"off",takenBy:null|"A1"}], free first. -->
+    <method name="ListDevices">
+      <arg type="s" name="direction" direction="in"/>
+      <arg type="s" name="devices" direction="out"/>
+    </method>
+    <method name="SetRoute">
+      <arg type="s" name="sourceId" direction="in"/>
+      <arg type="s" name="busId" direction="in"/>
+      <arg type="b" name="on" direction="in"/>
+    </method>
+    <!-- db may be -inf -->
+    <method name="SetVolume">
+      <arg type="s" name="targetId" direction="in"/>
+      <arg type="d" name="db" direction="in"/>
+    </method>
+    <method name="SetMute">
+      <arg type="s" name="targetId" direction="in"/>
+      <arg type="b" name="muted" direction="in"/>
+    </method>
+    <!-- kind: "hardware" | "virtual"; devicePwName is "" for virtual -->
+    <method name="CreateBus">
+      <arg type="s" name="kind" direction="in"/>
+      <arg type="s" name="devicePwName" direction="in"/>
+      <arg type="s" name="alias" direction="in"/>
+      <arg type="s" name="busId" direction="out"/>
+    </method>
+    <method name="RemoveBus">
+      <arg type="s" name="busId" direction="in"/>
+    </method>
+    <method name="Rename">
+      <arg type="s" name="targetId" direction="in"/>
+      <arg type="s" name="name" direction="in"/>
+    </method>
+    <method name="ChangeDevice">
+      <arg type="s" name="targetId" direction="in"/>
+      <arg type="s" name="pwName" direction="in"/>
+    </method>
+    <!-- ms: 0..1000, rounded to a step of 10 -->
+    <method name="SetDelay">
+      <arg type="s" name="busId" direction="in"/>
+      <arg type="u" name="ms" direction="in"/>
+    </method>
+    <!-- group: "inputs" | "apps" | "buses" -->
+    <method name="Reorder">
+      <arg type="s" name="group" direction="in"/>
+      <arg type="as" name="ids" direction="in"/>
+    </method>
+    <method name="SetPinned">
+      <arg type="s" name="targetId" direction="in"/>
+      <arg type="b" name="pinned" direction="in"/>
+    </method>
+    <method name="SetHidden">
+      <arg type="s" name="targetId" direction="in"/>
+      <arg type="b" name="hidden" direction="in"/>
+    </method>
+    <method name="SetRememberRoutes">
+      <arg type="s" name="sourceId" direction="in"/>
+      <arg type="b" name="remember" direction="in"/>
+    </method>
+    <method name="MakeDefaultOutput"/>
+    <method name="SetDefaultMic">
+      <arg type="s" name="busId" direction="in"/>
+    </method>
+    <method name="SetAutostart">
+      <arg type="b" name="on" direction="in"/>
+    </method>
+    <method name="FirstRunSetup">
+      <arg type="s" name="devicePwName" direction="in"/>
+    </method>
+    <method name="SubscribeLevels">
+      <arg type="b" name="on" direction="in"/>
+    </method>
+    <method name="PlayTestBeep"/>
+
+    <signal name="StateChanged">
+      <arg type="s" name="state"/>
+    </signal>
+    <!-- {"<targetId>": [peakL, peakR]} in dBFS, -inf is sent as -120; 30 Hz, only while at least one subscriber -->
+    <signal name="Levels">
+      <arg type="s" name="levels"/>
+    </signal>
+    <!-- message is pt-BR and shown inline next to the target -->
+    <signal name="Error">
+      <arg type="s" name="targetId"/>
+      <arg type="s" name="message"/>
+    </signal>
+  </interface>
+</node>
