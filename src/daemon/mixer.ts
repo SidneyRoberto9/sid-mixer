@@ -34,7 +34,14 @@ import {
   volumeNodes,
 } from "../core/planner.js"
 import { parseGraph } from "../core/pwgraph.js"
-import { buildState, defaultMicNode, gnomeOutput, resolveDefaultMic, sourceExists } from "../core/state.js"
+import {
+  buildState,
+  defaultMicNode,
+  gnomeOutput,
+  holdsDefault,
+  resolveDefaultMic,
+  sourceExists,
+} from "../core/state.js"
 import {
   type BusKind,
   type Config,
@@ -95,6 +102,10 @@ type ControlPush = { nodeId: number; generation: number | null; until: number }
 // A hardware bus whose device is present: only then does sound still come out once sid-mixer is GNOME's default.
 const hasConnectedHardware = (cfg: Config, graph: Graph): boolean =>
   cfg.buses.some((bus) => bus.kind === "hardware" && isBusConnected(graph, bus))
+
+const isMixerOutput = (name: string): boolean => name === SYSTEM_NODE
+const isMixerMic = (name: string, chosen: string | null): boolean =>
+  name.startsWith(NODE_PREFIX) || (name === chosen && !isBusId(name))
 
 // The daemon is an adapter: it feeds PipeWire's graph and the config to core, performs the plan
 // core returns through the CLI tools, and publishes core's State.
@@ -290,11 +301,11 @@ export class Mixer {
     if (!hasConnectedHardware(this.cfg, this.graph)) {
       throw new Error(NEEDS_OUTPUT)
     }
-    const current = this.graph.defaults.sink
+    const { defaults } = this.graph
     await this.setDefault(system)
     let next = setPref(this.cfg, "defaultOutput", true)
-    if (current !== null) {
-      next = setPref(next, "previousSink", current)
+    if (defaults.sink !== null && !holdsDefault(defaults, "sink", isMixerOutput)) {
+      next = setPref(next, "previousSink", defaults.sink)
     }
     await this.commit(next)
   }
@@ -306,7 +317,7 @@ export class Mixer {
     if (device?.kind !== "hw-sink") {
       throw new Error(NO_PREVIOUS_OUTPUT)
     }
-    if (this.graph.defaults.sink === SYSTEM_NODE) {
+    if (holdsDefault(this.graph.defaults, "sink", isMixerOutput)) {
       await this.setDefault(device)
     }
     await this.commit(setPref(this.cfg, "defaultOutput", false))
@@ -332,15 +343,23 @@ export class Mixer {
   // choice, so changing the main mic again keeps what GNOME had before sid-mixer.
   async setDefaultMic(id: string): Promise<void> {
     this.assertLive()
+    if (isBusId(id)) {
+      // A virtual bus's output node comes up a moment after the bus (and reaches the daemon's graph a moment after
+      // that): wait for it the way FirstRunSetup waits for its route. An unknown bus throws at once.
+      await this.waitFor(() => resolveDefaultMic(this.graph, this.cfg, id) !== undefined)
+      this.assertLive()
+    }
     const node = resolveDefaultMic(this.graph, this.cfg, id)
     if (node === undefined) {
       throw new Error(isBusId(id) ? MIC_NOT_READY : MIC_GONE)
     }
-    const current = this.graph.defaults.source
+    const { defaults } = this.graph
+    const chosen = this.cfg.prefs.defaultMic
+    const held = holdsDefault(defaults, "source", (name) => isMixerMic(name, chosen))
     await this.setDefault(node)
     let next = setPref(this.cfg, "defaultMic", id)
-    if (current !== null && current !== defaultMicNode(this.graph, this.cfg)?.name) {
-      next = setPref(next, "previousSource", current)
+    if (defaults.source !== null && !held) {
+      next = setPref(next, "previousSource", defaults.source)
     }
     await this.commit(next)
   }
@@ -769,27 +788,36 @@ export class Mixer {
     }
   }
 
-  // Once per daemon run (autostart at login): put sid-mixer back as GNOME's default if the person chose that.
+  // Assert the saved defaults at startup and when a device returns after a fallback.
   private async assertDefaults(cfg: Config, graph: Graph): Promise<void> {
     const system = nodeByName(graph, SYSTEM_NODE)
-    // Only with a connected hardware bus: with every output away, sid-mixer as the default would be silence.
-    // Until then assertedOutput stays false, so a later pass tries again.
-    if (!this.assertedOutput && cfg.prefs.defaultOutput && system !== undefined && hasConnectedHardware(cfg, graph)) {
+    const connectedOutput = hasConnectedHardware(cfg, graph)
+    // Give the default back while every hardware bus is unplugged. A successful restore allows reassertion later.
+    if (cfg.prefs.defaultOutput && !connectedOutput) {
+      if (await this.restoreOutput(false)) {
+        this.assertedOutput = false
+      }
+    } else if (!this.assertedOutput && cfg.prefs.defaultOutput && system !== undefined) {
       this.assertedOutput = true
       if (graph.defaults.sink !== SYSTEM_NODE) {
         const current = graph.defaults.sink
-        if (current !== null) {
+        if (current !== null && !holdsDefault(graph.defaults, "sink", isMixerOutput)) {
           this.store.set(setPref(this.cfg, "previousSink", current))
         }
         await this.switchDefault(system.id)
       }
     }
     const micOut = defaultMicNode(graph, cfg)
-    if (!this.assertedMic && micOut !== undefined) {
+    const chosen = cfg.prefs.defaultMic
+    if (chosen !== null && !isBusId(chosen) && micOut === undefined) {
+      if (await this.restoreMic(false)) {
+        this.assertedMic = false
+      }
+    } else if (!this.assertedMic && micOut !== undefined) {
       this.assertedMic = true
       if (graph.defaults.source !== micOut.name) {
         const current = graph.defaults.source
-        if (current !== null) {
+        if (current !== null && !holdsDefault(graph.defaults, "source", (name) => isMixerMic(name, chosen))) {
           this.store.set(setPref(this.cfg, "previousSource", current))
         }
         await this.switchDefault(micOut.id)
@@ -804,41 +832,52 @@ export class Mixer {
     }
   }
 
-  // wpctl binds the default metadata, which can hide the change it makes from the monitor: look again right away.
+  // wpctl binds the default metadata, which can hide the change it makes from the monitor. Read it again and take it as
+  // the graph right away: the monitor's own snapshot comes up to 50 ms later, and a request that follows at once (a
+  // bus removed just after it became the default mic) must not be decided on the view from before this change.
   private async switchDefault(nodeId: number): Promise<Result> {
     const result = await wpctlSetDefault(nodeId)
-    await this.monitor.resyncMetadata()
+    if (!this.stopping) {
+      const now = await this.monitor.current()
+      if (now !== null) {
+        this.onSnapshot(now)
+      }
+    }
     return result
   }
 
-  // Restore decisions use the last graph PipeWire reported: once pw-dump is gone (the whole service is being
-  // stopped) the live graph is empty and would make these look as if there was nothing to restore.
-  private restoreGraph(): Graph {
-    return this.connected ? this.graph : this.lastGraph
+  // A restore someone asked for (a bus removed, the service stopping) is decided on the graph as PipeWire reports it
+  // now: the daemon's graph can trail it, and a default the monitor never heard about is wrong for good. The checks
+  // that run on every pass use the daemon's graph (`fresh` false): they come round again with the next one, and a
+  // pw-dump per pass would not do. Once pw-dump is gone (the whole service is being stopped) the live graph is empty
+  // and would make these look as if there was nothing to restore, so the last graph reported counts.
+  private async restoreGraph(fresh: boolean): Promise<Graph> {
+    const now = fresh && this.connected ? await this.monitor.current() : null
+    return now !== null ? parseGraph(now.objects) : this.connected ? this.graph : this.lastGraph
   }
 
-  private async restoreOutput(): Promise<void> {
-    const graph = this.restoreGraph()
+  private async restoreOutput(fresh = true): Promise<boolean> {
+    const graph = await this.restoreGraph(fresh)
     const previous = this.cfg.prefs.previousSink
     const node = previous === null ? undefined : nodeByName(graph, previous)
-    if (graph.defaults.sink === SYSTEM_NODE && node?.kind === "hw-sink") {
+    if (node?.kind === "hw-sink" && holdsDefault(graph.defaults, "sink", isMixerOutput)) {
       console.log(`sid-mixerd: default output back to ${node.name}`)
-      await wpctlSetDefault(node.id)
+      return (await this.switchDefault(node.id)).ok
     }
+    return false
   }
 
   // Gives the default mic back when sid-mixer holds it: a virtual bus's output, or the physical mic it chose.
-  private async restoreMic(): Promise<void> {
-    const graph = this.restoreGraph()
-    const previous = this.cfg.prefs.previousSource
-    const node = previous === null ? undefined : nodeByName(graph, previous)
-    const held = graph.defaults.source
-    const ours =
-      held?.startsWith(NODE_PREFIX) === true || (held !== null && held === defaultMicNode(graph, this.cfg)?.name)
-    if (ours && node?.kind === "hw-source" && node.name !== held) {
+  private async restoreMic(fresh = true): Promise<boolean> {
+    const graph = await this.restoreGraph(fresh)
+    const { defaultMic, previousSource } = this.cfg.prefs
+    const node = previousSource === null ? undefined : nodeByName(graph, previousSource)
+    const needsRestore = (name: string): boolean => name !== previousSource && isMixerMic(name, defaultMic)
+    if (node?.kind === "hw-source" && holdsDefault(graph.defaults, "source", needsRestore)) {
       console.log(`sid-mixerd: default mic back to ${node.name}`)
-      await wpctlSetDefault(node.id)
+      return (await this.switchDefault(node.id)).ok
     }
+    return false
   }
 
   // ---- state ----

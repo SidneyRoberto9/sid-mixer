@@ -149,6 +149,14 @@ export class PwMonitor {
     return { objects, version }
   }
 
+  // The graph as it is right now, metadata re-read included, not the debounced snapshot the daemon last got: what a
+  // decision that must not run on an older view (a restore right after a default change) is made on. Null while
+  // there is no graph.
+  async current(): Promise<PwSnapshot | null> {
+    await this.resyncMetadata()
+    return this.ready ? this.snapshot() : null
+  }
+
   // The monitor can miss a metadata change for good (see syncMetadata): ask PipeWire again with a one-shot pw-dump.
   // Reads run one after the other, so a caller never gets a read that started before it asked.
   resyncMetadata(): Promise<void> {
