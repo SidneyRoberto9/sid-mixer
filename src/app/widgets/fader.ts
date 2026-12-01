@@ -2,7 +2,7 @@ import GLib from "gi://GLib"
 import Gtk from "gi://Gtk?version=4.0"
 import { clamp, dbToPos, formatDb, posToDb } from "../util.js"
 import { Meter } from "./meter.js"
-import { accessibleRange, setClass } from "./ui.js"
+import { accessibleRange, setClass, withCursor } from "./ui.js"
 
 const VERTICAL_TRACK = 280
 const SEND_INTERVAL_MS = 40
@@ -29,6 +29,8 @@ export class Fader {
   private dragging = false
   private sendTimer = 0
   private dragStart = { x: 0, y: 0 }
+  // grab on the track (the thumb is just a child of it), grabbing while the pointer is down.
+  private readonly holdCursor: (held: boolean) => void
 
   constructor(private readonly options: FaderOptions) {
     this.vertical = options.orientation === "vertical"
@@ -44,6 +46,7 @@ export class Fader {
       accessible_role: Gtk.AccessibleRole.SLIDER,
       css_classes: ["fader-track", options.orientation],
     })
+    this.holdCursor = withCursor(this.track, "drag")
     this.track.put(this.bar, 0, 0)
     this.track.put(this.fill, 0, 0)
     this.track.put(this.thumb, 0, 0)
@@ -88,6 +91,7 @@ export class Fader {
     const drag = new Gtk.GestureDrag()
     drag.connect("drag-begin", (_g: Gtk.GestureDrag, x: number, y: number) => {
       this.dragging = true
+      this.holdCursor(true)
       this.dragStart = { x, y }
       this.thumb.add_css_class("active")
       this.track.grab_focus()
@@ -98,6 +102,7 @@ export class Fader {
     })
     drag.connect("drag-end", () => {
       this.dragging = false
+      this.holdCursor(false)
       this.thumb.remove_css_class("active")
       this.flush()
     })

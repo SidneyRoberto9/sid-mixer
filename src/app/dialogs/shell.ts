@@ -4,7 +4,7 @@ import type { State } from "../../core/types.js"
 import type { MixerClient } from "../client.js"
 import { IconButton } from "../widgets/iconButton.js"
 import type { PopupLayer } from "../widgets/menu.js"
-import { clipped, hbox, setClass, spacer, vbox } from "../widgets/ui.js"
+import { clickable, clipped, hbox, setClass, spacer, vbox } from "../widgets/ui.js"
 
 // What the window offers to dialogs. Dialogs never touch UI state: they call the client and re-render from State.
 export type DialogHost = {
@@ -79,7 +79,7 @@ export class SidButton {
     this.caption = new Gtk.Label({ label })
     const overlay = new Gtk.Overlay({ child: this.caption })
     overlay.add_overlay(this.spinner)
-    this.root = new Gtk.Button({ child: overlay, css_classes: ["sid-button", tone], focus_on_click: false })
+    this.root = clickable(new Gtk.Button({ child: overlay, css_classes: ["sid-button", tone], focus_on_click: false }))
     this.root.connect("clicked", onClick)
   }
 

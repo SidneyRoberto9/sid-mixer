@@ -1,7 +1,7 @@
 import Gtk from "gi://Gtk?version=4.0"
 import type { StateBus } from "../../core/types.js"
 import { levelToFraction } from "../util.js"
-import { accessibleLabel, setClass, vbox } from "./ui.js"
+import { accessibleLabel, clickable, setClass, vbox } from "./ui.js"
 
 // BusRailItem from Doop: the collapsed sidebar shows each bus as its code plus a minimal VU; click opens the full sidebar.
 export class BusRailItem {
@@ -15,7 +15,7 @@ export class BusRailItem {
     content.set_valign(Gtk.Align.CENTER)
     content.append(this.code)
     content.append(this.vu)
-    this.root = new Gtk.Button({ child: content, css_classes: ["sid-rail-item"], focus_on_click: false })
+    this.root = clickable(new Gtk.Button({ child: content, css_classes: ["sid-rail-item"], focus_on_click: false }))
     this.root.connect("clicked", onOpen)
   }
 

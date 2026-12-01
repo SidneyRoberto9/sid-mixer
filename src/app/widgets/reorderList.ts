@@ -3,6 +3,7 @@ import Gdk from "gi://Gdk?version=4.0"
 import Graphene from "gi://Graphene"
 import Gtk from "gi://Gtk?version=4.0"
 import { clamp } from "../util.js"
+import { withCursor } from "./ui.js"
 
 export type ReorderItem = { id: string; widget: Gtk.Widget; handle: Gtk.Widget }
 
@@ -56,6 +57,8 @@ export class ReorderList {
   private items: ReorderItem[] = []
   private readonly positions = new Map<string, Point>()
   private readonly keyed = new WeakSet<Gtk.Widget>()
+  // Per handle: grab at rest, grabbing while its item is lifted.
+  private readonly grips = new WeakMap<Gtk.Widget, (held: boolean) => void>()
   private readonly placeholder = new Gtk.Box({ css_classes: ["sid-drop-placeholder"] })
   private readonly denied = new Gtk.Label({
     css_classes: ["sid-drop-denied"],
@@ -100,6 +103,9 @@ export class ReorderList {
         item.widget.set_size_request(this.options.crossSize, -1)
       }
       this.watchKeys(item)
+      if (!this.grips.has(item.handle)) {
+        this.grips.set(item.handle, withCursor(item.handle, "drag"))
+      }
     }
     this.items = next
     this.relayout(false)
@@ -293,6 +299,7 @@ export class ReorderList {
   private lift(drag: Drag): void {
     ReorderList.active = this
     drag.item.widget.add_css_class("lifted")
+    this.grips.get(drag.item.handle)?.(true)
     this.root.put(this.placeholder, drag.origin.x, drag.origin.y)
     drag.item.widget.insert_before(this.root, null)
     this.placeholder.set_size_request(Math.round(drag.size.x), Math.round(drag.size.y))
@@ -448,6 +455,7 @@ export class ReorderList {
     this.moveAll(others, duration, drag.item.id)
     this.animateItem(drag.item.id, slot, duration, () => {
       drag.item.widget.remove_css_class("lifted")
+      this.grips.get(drag.item.handle)?.(false)
       this.root.remove(this.placeholder)
       this.positions.delete(PLACEHOLDER)
       const changed = index !== drag.from

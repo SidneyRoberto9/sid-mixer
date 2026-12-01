@@ -1,6 +1,6 @@
 import Gtk from "gi://Gtk?version=4.0"
 import { type IconName, icon } from "../icons.js"
-import { accessibleLabel, clipped, setClass, vbox } from "./ui.js"
+import { accessibleLabel, clickable, clipped, setClass, vbox } from "./ui.js"
 
 export type MenuEntry = {
   label: string
@@ -131,7 +131,7 @@ const buildItem = (entry: MenuEntry, close: () => void): Gtk.Button => {
     row.append(check)
   }
 
-  const button = new Gtk.Button({ child: row, css_classes: ["sid-menu-item"], focus_on_click: false })
+  const button = clickable(new Gtk.Button({ child: row, css_classes: ["sid-menu-item"], focus_on_click: false }))
   setClass(button, "danger", entry.danger === true)
   setClass(button, "disabled", entry.disabled === true)
   button.set_sensitive(entry.disabled !== true)

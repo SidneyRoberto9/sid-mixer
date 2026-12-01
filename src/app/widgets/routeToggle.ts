@@ -1,5 +1,5 @@
 import Gtk from "gi://Gtk?version=4.0"
-import { accessibleLabel, accessiblePressed, setClass } from "./ui.js"
+import { accessibleLabel, accessiblePressed, clickable, setClass } from "./ui.js"
 
 export type RouteVisual = "on" | "off" | "disabled" | "loading"
 
@@ -14,7 +14,9 @@ export class RouteToggle {
     this.caption = new Gtk.Label({ label: code })
     const overlay = new Gtk.Overlay({ child: this.caption })
     overlay.add_overlay(this.spinner)
-    this.root = new Gtk.Button({ child: overlay, css_classes: ["sid-route"], focus_on_click: false, hexpand: true })
+    this.root = clickable(
+      new Gtk.Button({ child: overlay, css_classes: ["sid-route"], focus_on_click: false, hexpand: true })
+    )
     this.root.connect("clicked", () => onToggle(this.visual !== "on"))
   }
 

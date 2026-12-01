@@ -1,7 +1,7 @@
 import Gtk from "gi://Gtk?version=4.0"
 import { type IconName, icon } from "../icons.js"
 import { buildMenu, type MenuEntry, type PopupLayer } from "../widgets/menu.js"
-import { clipped, hbox, setClass, tracked, vbox, wrapped } from "../widgets/ui.js"
+import { clickable, clipped, hbox, setClass, tracked, vbox, wrapped } from "../widgets/ui.js"
 
 // Same cap as the daemon's validation (core/config.ts): names and aliases stop at 64 characters.
 const MAX_NAME_LENGTH = 64
@@ -75,7 +75,7 @@ export class SelectField {
     this.valueLabel.set_hexpand(true)
     row.append(this.valueLabel)
     row.append(icon("chevron"))
-    this.button = new Gtk.Button({ child: row, css_classes: ["sid-select"], focus_on_click: false })
+    this.button = clickable(new Gtk.Button({ child: row, css_classes: ["sid-select"], focus_on_click: false }))
     this.button.update_property([Gtk.AccessibleProperty.LABEL], [label])
     this.button.connect("clicked", () => this.openList())
     this.root.append(labelOf(label))
@@ -172,7 +172,7 @@ export class Stepper {
   }
 
   private stepButton(glyph: string, label: string, delta: number): Gtk.Button {
-    const button = new Gtk.Button({ label: glyph, css_classes: ["stepper-button"], focus_on_click: false })
+    const button = clickable(new Gtk.Button({ label: glyph, css_classes: ["stepper-button"], focus_on_click: false }))
     button.update_property([Gtk.AccessibleProperty.LABEL], [label])
     button.connect("clicked", () => {
       const base = this.value ?? 0
@@ -207,7 +207,7 @@ export class Stepper {
 // Toggle from Doop: label, a sentence of explanation and the switch on the right (immediate effect).
 export class ToggleRow {
   readonly root = hbox(["sid-toggle"], 16)
-  readonly switch = new Gtk.Switch({ valign: Gtk.Align.CENTER, css_classes: ["sid-switch"] })
+  readonly switch = clickable(new Gtk.Switch({ valign: Gtk.Align.CENTER, css_classes: ["sid-switch"] }))
   private readonly label: Gtk.Label
   private readonly hint: Gtk.Label
   private silent = false

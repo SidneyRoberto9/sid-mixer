@@ -1,6 +1,7 @@
 import GObject from "gi://GObject"
 import Gtk from "gi://Gtk?version=4.0"
 import Pango from "gi://Pango"
+import { type CursorKind, cursorName } from "../../core/cursor.js"
 
 export const vbox = (classes: string[] = [], spacing = 0): Gtk.Box =>
   new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing, css_classes: classes })
@@ -49,6 +50,34 @@ export const setClass = (widget: Gtk.Widget, name: string, on: boolean): void =>
   } else {
     widget.remove_css_class(name)
   }
+}
+
+// GTK 4.14 CSS has no `cursor` property, so the design's cursors are set per widget, here, once per kind of control. The
+// name follows the widget's effective sensitivity (its own or a parent's), so every `set_sensitive` call site is covered.
+// The returned function marks the pointer held down on a draggable: grab becomes grabbing.
+export const withCursor = (widget: Gtk.Widget, kind: CursorKind): ((held: boolean) => void) => {
+  let held = false
+  let shown = ""
+  const sync = (): void => {
+    const name = cursorName(kind, widget.is_sensitive() ? (held ? "active" : "rest") : "disabled")
+    if (name !== shown) {
+      shown = name
+      widget.set_cursor_from_name(name)
+    }
+  }
+  widget.connect("state-flags-changed", sync)
+  sync()
+
+  return (value) => {
+    held = value
+    sync()
+  }
+}
+
+export const clickable = <W extends Gtk.Widget>(widget: W): W => {
+  withCursor(widget, "click")
+
+  return widget
 }
 
 export const clearChildren = (box: Gtk.Box): void => {
