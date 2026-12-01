@@ -10,6 +10,8 @@
   "isDefaultOutput": true,
   "gnomeOutputName": "HyperX Cloud II",
   "gnomeOutputPwName": "alsa_output.usb-Kingston_HyperX_Cloud_II-00.analog-stereo",
+  "gnomeInputName": "Microfone Blue Yeti",
+  "gnomeInputPwName": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
   "defaultMicBus": "B2",
   "autostart": true,
   "sources": [

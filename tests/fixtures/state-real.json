@@ -10,6 +10,8 @@
   "isDefaultOutput": false,
   "gnomeOutputName": "EDIFIER W800BT Plus",
   "gnomeOutputPwName": "bluez_output.00_11_22_33_44_55.1",
+  "gnomeInputName": "Blue Snowball Mono",
+  "gnomeInputPwName": "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-fallback",
   "defaultMicBus": "B2",
   "autostart": true,
   "sources": [

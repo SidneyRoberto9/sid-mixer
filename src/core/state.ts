@@ -8,18 +8,21 @@ import {
   SYSTEM_NODE,
   suggestDelays,
 } from "./planner.js"
-import type {
-  Bus,
-  BusWarning,
-  Config,
-  Graph,
-  Node,
-  RouteState,
-  SourceKind,
-  State,
-  StateBus,
-  StateDevice,
-  StateSource,
+import {
+  BEEP_APP_NAME,
+  type Bus,
+  type BusWarning,
+  type Config,
+  type Graph,
+  METER_APP_NAME,
+  NODE_PREFIX,
+  type Node,
+  type RouteState,
+  type SourceKind,
+  type State,
+  type StateBus,
+  type StateDevice,
+  type StateSource,
 } from "./types.js"
 
 export type Runtime = {
@@ -131,7 +134,7 @@ const drafts = (graph: Graph, cfg: Config, isDefaultOutput: boolean): Draft[] =>
       })
     )
   const streams = new Map<string, Node[]>()
-  for (const node of nodes.filter((n) => n.kind === "app-stream")) {
+  for (const node of nodes.filter((n) => n.kind === "app-stream" && n.appName !== BEEP_APP_NAME)) {
     const id = appSourceId(node)
     streams.set(id, [...(streams.get(id) ?? []), node])
   }
@@ -187,7 +190,12 @@ const hfpWarning = (graph: Graph, sink: Node, sources: StateSource[]): BusWarnin
     const from = graph.ports.get(link.outPort)?.nodeId
     const to = graph.ports.get(link.inPort)?.nodeId
     const app = to === undefined ? undefined : graph.nodes.get(to)
-    if (from !== undefined && mics.has(from) && app?.mediaClass === "Stream/Input/Audio") {
+    if (
+      from !== undefined &&
+      mics.has(from) &&
+      app?.mediaClass === "Stream/Input/Audio" &&
+      app.appName !== METER_APP_NAME
+    ) {
       return {
         kind: "hfp",
         byApp: app.appName ?? app.name,
@@ -205,6 +213,18 @@ export const gnomeOutput = (graph: Graph, cfg: Config): Node | undefined => {
   const node = name === null ? undefined : nodeByName(graph, name)
   return node?.kind === "hw-sink" ? node : undefined
 }
+
+// The microphone GNOME records from: the default source, or while sid-mixer holds it, the one it took over from.
+export const gnomeInput = (graph: Graph, cfg: Config): Node | undefined => {
+  const current = graph.defaults.source
+  const name = current?.startsWith(NODE_PREFIX) === true ? cfg.prefs.previousSource : current
+  const node = name === null || name === undefined ? undefined : nodeByName(graph, name)
+  return node?.kind === "hw-source" ? node : undefined
+}
+
+// Whether `id` names a source the mixer shows (or remembers): the only ids a client may route, mute or rename.
+export const sourceExists = (graph: Graph, cfg: Config, id: string): boolean =>
+  drafts(graph, cfg, false).some((draft) => draft.id === id)
 
 export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State => {
   const isDefaultOutput = graph.defaults.sink === SYSTEM_NODE
@@ -240,6 +260,7 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
       rateNote: rateNote(device?.rate ?? null),
     })
   )
+  const input = gnomeInput(graph, cfg)
   const idsOf = (group: StateSource["group"]) => sources.filter((s) => s.group === group).map((s) => s.id)
   const savedInputs = cfg.order.inputs.includes(SYSTEM_ID) ? cfg.order.inputs : [SYSTEM_ID, ...cfg.order.inputs]
   return {
@@ -254,6 +275,8 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
     isDefaultOutput,
     gnomeOutputName: runtime.gnomeOutputName,
     gnomeOutputPwName: gnomeOutput(graph, cfg)?.name ?? null,
+    gnomeInputName: input?.description ?? null,
+    gnomeInputPwName: input?.name ?? null,
     defaultMicBus: cfg.prefs.defaultMicBus,
     autostart: runtime.autostart,
     sources,

@@ -8,7 +8,7 @@ const dir = fileURLToPath(new URL("../../../tests/fixtures/", import.meta.url))
 const files = readdirSync(dir).filter((f) => /^state-.+\.json$/.test(f))
 
 const TOP =
-  "version pipewire firstRun isDefaultOutput gnomeOutputName gnomeOutputPwName defaultMicBus autostart sources buses order"
+  "version pipewire firstRun isDefaultOutput gnomeOutputName gnomeOutputPwName gnomeInputName gnomeInputPwName defaultMicBus autostart sources buses order"
 const WARNING = "kind byApp appSourceId suggestedMicPwName suggestedMicName"
 const SOURCE =
   "id kind group name originalName detail pwName connected muted volumeDb routes pinned hidden rememberRoutes rateNote"

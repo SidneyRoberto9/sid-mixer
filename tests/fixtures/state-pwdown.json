@@ -10,6 +10,8 @@
   "isDefaultOutput": false,
   "gnomeOutputName": null,
   "gnomeOutputPwName": null,
+  "gnomeInputName": null,
+  "gnomeInputPwName": null,
   "defaultMicBus": null,
   "autostart": true,
   "sources": [],

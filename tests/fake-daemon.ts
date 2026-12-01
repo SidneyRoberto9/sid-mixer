@@ -301,6 +301,10 @@ const dbus = {
   },
 
   MakeDefaultOutput: (): void => {
+    if (!state.buses.some((b) => b.kind === "hardware" && b.connected)) {
+      throw new Error("Conecte uma saída física antes de usar o sid-mixer como padrão")
+    }
+
     state.isDefaultOutput = true
     commit()
   },

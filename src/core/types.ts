@@ -4,6 +4,10 @@ export const INTERFACE = BUS_NAME
 export const EXTENSION_UUID = "sid-mixer@sidneyroberto9.github.io"
 export const APP_ID = BUS_NAME
 export const NODE_PREFIX = "sid-mixer."
+// application.name of the level-meter streams the daemon opens; they must never count as an app using a device.
+export const METER_APP_NAME = "sid-mixer meter"
+// application.name of the test beep (pw-play) the daemon starts into each bus sink: not an app, and its links are kept.
+export const BEEP_APP_NAME = "sid-mixer beep"
 
 export type NodeKind = "hw-sink" | "hw-source" | "app-stream" | "sid" | "other"
 export type BluetoothProfile = "a2dp" | "hfp"
@@ -177,6 +181,10 @@ export type State = {
   gnomeOutputName: string | null
   // node.name of that device; what FirstRunSetup takes. Null when it is not a present output.
   gnomeOutputPwName: string | null
+  // The microphone GNOME records from: the default source, or while sid-mixer holds it, the one it took over from.
+  // Null when that device is not a present input.
+  gnomeInputName: string | null
+  gnomeInputPwName: string | null
   defaultMicBus: string | null
   autostart: boolean
   sources: StateSource[]

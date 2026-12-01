@@ -1,6 +1,16 @@
-import type { Bus, BusKind, Config, OrderGroup, Prefs, SourceConfig, SourceGroup } from "./types.js"
+import {
+  type Bus,
+  type BusKind,
+  type Config,
+  NODE_PREFIX,
+  type OrderGroup,
+  type Prefs,
+  type SourceConfig,
+  type SourceGroup,
+} from "./types.js"
 
 const MAX_BUSES = 9
+const MAX_NAME_LENGTH = 64
 const MAX_DELAY_MS = 1000
 const MAX_DB = 6
 const DELAY_STEP_MS = 10
@@ -15,6 +25,8 @@ const WRONG_GROUP_MESSAGE: Record<SourceGroup, string> = {
   apps: "entradas ficam no grupo entradas",
 }
 const UNKNOWN_BUS = "Barramento inexistente"
+const BAD_KIND = "Tipo de barramento inválido"
+const NAME_TOO_LONG = `Nome muito longo (máximo ${MAX_NAME_LENGTH} caracteres)`
 const PICK_OUTPUT = "Escolha uma saída"
 
 export type AliasCheck = { ok: true } | { ok: false; message: string }
@@ -42,6 +54,12 @@ const snapDelay = (ms: number): number => Math.round(ms / DELAY_STEP_MS) * DELAY
 const clampDelay = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(MAX_DELAY_MS, Math.max(0, snapDelay(v))) : 0
 const normAlias = (alias: string): string => alias.trim().replace(/\s+/g, " ").toLowerCase()
+const tooLong = (name: string): boolean => [...name.trim()].length > MAX_NAME_LENGTH
+// previousSink/previousSource remember what GNOME had before sid-mixer: never one of our own nodes.
+const isOwnNode = (value: unknown): boolean => typeof value === "string" && value.startsWith(NODE_PREFIX)
+
+// Ids shaped like a bus (A1..A9, B1..B9) always mean a bus: the reducers answer for them, never the source list.
+export const isBusId = (id: string): boolean => BUS_ID.test(id)
 
 const kindOfId = (id: string): BusKind | null => {
   const match = BUS_ID.exec(id)
@@ -130,8 +148,9 @@ const parsePrefs = (raw: unknown, buses: Bus[]): Prefs => {
     defaultOutput: bool(prefs.defaultOutput, defaults.defaultOutput),
     defaultMicBus: mic?.id ?? null,
     autostart: bool(prefs.autostart, defaults.autostart),
-    previousSink: typeof prefs.previousSink === "string" ? prefs.previousSink : null,
-    previousSource: typeof prefs.previousSource === "string" ? prefs.previousSource : null,
+    previousSink: typeof prefs.previousSink === "string" && !isOwnNode(prefs.previousSink) ? prefs.previousSink : null,
+    previousSource:
+      typeof prefs.previousSource === "string" && !isOwnNode(prefs.previousSource) ? prefs.previousSource : null,
   }
 }
 
@@ -200,6 +219,9 @@ export const nextBusId = (cfg: Config, kind: BusKind): string => {
 }
 
 export const validateAlias = (cfg: Config, busId: string, alias: string): AliasCheck => {
+  if (tooLong(alias)) {
+    return { ok: false, message: NAME_TOO_LONG }
+  }
   const wanted = normAlias(alias)
   const clash = wanted === "" ? undefined : cfg.buses.find((bus) => bus.id !== busId && normAlias(bus.alias) === wanted)
   if (clash !== undefined) {
@@ -216,6 +238,9 @@ const assertAlias = (cfg: Config, busId: string, alias: string): void => {
 }
 
 export const createBus = (cfg: Config, kind: BusKind, devicePwName: string, alias: string): Config => {
+  if (kind !== "hardware" && kind !== "virtual") {
+    throw new Error(BAD_KIND)
+  }
   const id = nextBusId(cfg, kind)
   if (kind === "hardware") {
     assertDeviceFree(cfg, devicePwName, id)
@@ -270,6 +295,9 @@ export const renameBus = (cfg: Config, busId: string, alias: string): Config => 
 
 export const renameSource = (cfg: Config, sourceId: string, name: string): Config => {
   const trimmed = name.trim()
+  if (tooLong(trimmed)) {
+    throw new Error(NAME_TOO_LONG)
+  }
   if (trimmed !== "") {
     return patchSource(cfg, sourceId, { name: trimmed })
   }
@@ -332,6 +360,9 @@ export const setSourceFlag = (
 export const setPref = <K extends keyof Prefs>(cfg: Config, key: K, value: Prefs[K]): Config => {
   if (key === "defaultMicBus" && typeof value === "string" && findBus(cfg, value).kind !== "virtual") {
     throw new Error("Só barramento virtual pode ser o microfone padrão")
+  }
+  if ((key === "previousSink" || key === "previousSource") && isOwnNode(value)) {
+    return cfg
   }
   return { ...cfg, prefs: { ...cfg.prefs, [key]: value } }
 }

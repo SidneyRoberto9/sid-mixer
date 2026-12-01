@@ -3,8 +3,17 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { defaultConfig } from "../../src/core/config.js"
 import { parseGraph } from "../../src/core/pwgraph.js"
-import { buildState, type Runtime } from "../../src/core/state.js"
-import type { Bus, Config, Graph, State, StateBus, StateSource } from "../../src/core/types.js"
+import { buildState, type Runtime, sourceExists } from "../../src/core/state.js"
+import {
+  BEEP_APP_NAME,
+  type Bus,
+  type Config,
+  type Graph,
+  METER_APP_NAME,
+  type State,
+  type StateBus,
+  type StateSource,
+} from "../../src/core/types.js"
 
 const dump: object[] = JSON.parse(
   readFileSync(new URL("../../../tests/fixtures/pwdump-sid.json", import.meta.url), "utf8")
@@ -455,4 +464,91 @@ test("buildState passes the runtime and preference flags through", () => {
     [false, true]
   )
   assert.deepEqual(state.pipewire, { connected: true, version: "1.0.5", rate: 48000, disconnectedSince: null })
+})
+
+const withDefaultSource = (name: string): Graph =>
+  parseGraph(
+    dump.map((o) => {
+      const meta = o as { type: string; props?: Record<string, unknown>; metadata?: { key: string }[] }
+      if (meta.type !== "PipeWire:Interface:Metadata" || meta.props?.["metadata.name"] !== "default") {
+        return o
+      }
+      const metadata = (meta.metadata ?? []).map((e) =>
+        e.key === "default.audio.source" ? { ...e, value: { name } } : e
+      )
+      return { ...meta, metadata }
+    })
+  )
+
+test("buildState gives the microphone GNOME records from, or the one sid-mixer took over from", () => {
+  const live = buildState(parseGraph(dump), realConfig(), runtime)
+  assert.equal(live.gnomeInputPwName, SNOWBALL)
+  assert.equal(live.gnomeInputName, source(live, SNOWBALL).originalName)
+
+  const cfg = realConfig()
+  cfg.prefs.previousSource = INTERNAL_MIC
+  const taken = buildState(withDefaultSource("sid-mixer.B2.out"), cfg, runtime)
+  assert.equal(taken.gnomeInputPwName, INTERNAL_MIC)
+  assert.equal(taken.gnomeInputName, source(taken, INTERNAL_MIC).originalName)
+  assert.equal(buildState(parseGraph(dump), cfg, runtime).gnomeInputPwName, SNOWBALL)
+
+  assert.equal(buildState(withDefaultSource("sid-mixer.B2.out"), realConfig(), runtime).gnomeInputPwName, null)
+  cfg.prefs.previousSource = "alsa_input.unplugged"
+  const gone = buildState(withDefaultSource("sid-mixer.B2.out"), cfg, runtime)
+  assert.deepEqual([gone.gnomeInputPwName, gone.gnomeInputName], [null, null])
+  const down = buildState(parseGraph([]), cfg, { ...runtime, connected: false })
+  assert.deepEqual([down.gnomeInputPwName, down.gnomeInputName], [null, null])
+})
+
+const TAP: Fake = {
+  id: 904,
+  name: "pw-tap",
+  mediaClass: "Stream/Input/Audio",
+  in: ["MONO"],
+  props: { "application.name": METER_APP_NAME },
+}
+
+test("buildState does not take sid-mixer's own level meter for the app holding the headset microphone", () => {
+  const meter = fakeLink(951, 9025, 9040)
+  const capture = fakeLink(950, 9025, 9030)
+  const both = buildState(
+    graphWith([...HFP_NODES, TAP], [hfpDevice("headset-head-unit"), meter, capture]),
+    headsetCfg(),
+    runtime
+  )
+  assert.equal(busOf(both, "A1").warning?.byApp, "Discord")
+  const only = buildState(
+    graphWith([...HFP_NODES.slice(0, 2), TAP], [hfpDevice("headset-head-unit"), meter]),
+    headsetCfg(),
+    runtime
+  )
+  assert.equal(busOf(only, "A1").warning, null)
+})
+
+test("buildState does not list the test beep as an app", () => {
+  const beep: Fake = {
+    id: 700,
+    name: "pw-play",
+    mediaClass: "Stream/Output/Audio",
+    out: STEREO,
+    props: { "application.name": BEEP_APP_NAME },
+  }
+  const state = buildState(graphWith([beep]), realConfig(), runtime)
+  assert.deepEqual(
+    state.sources.filter((s) => s.kind === "app").map((s) => s.id),
+    [CHROME]
+  )
+  assert.deepEqual(state.order.apps, [CHROME])
+})
+
+test("sourceExists knows the system source, present and remembered sources and nothing else", () => {
+  const cfg = realConfig()
+  cfg.routes["alsa_input.unplugged"] = { A1: true }
+  const graph = parseGraph(dump)
+  for (const id of ["system", SNOWBALL, INTERNAL_MIC, CHROME, "alsa_input.unplugged"]) {
+    assert.equal(sourceExists(graph, cfg, id), true, id)
+  }
+  for (const id of ["sid-mixer.A1", "A1", "app:Nobody", "bluez_output.00_11_22_33_44_55.1", ""]) {
+    assert.equal(sourceExists(graph, cfg, id), false, id)
+  }
 })

@@ -4,6 +4,7 @@ import {
   changeDevice,
   createBus,
   defaultConfig,
+  isBusId,
   loadConfig,
   nextBusId,
   removeBus,
@@ -378,4 +379,45 @@ test("setBusPinned pins and unpins a bus and rejects an unknown bus", () => {
   )
   assert.equal(setBusPinned(unpinned, "B1", true).buses[1]?.pinned, true)
   assert.throws(() => setBusPinned(cfg, "B3", false), err("Barramento inexistente"))
+})
+
+test("isBusId tells bus-shaped ids from source ids", () => {
+  for (const id of ["A1", "B9"]) {
+    assert.equal(isBusId(id), true, id)
+  }
+  for (const id of ["system", "A0", "A10", "C1", "app:A1", "sid-mixer.A1", ""]) {
+    assert.equal(isBusId(id), false, id)
+  }
+})
+
+test("createBus rejects a kind that is neither hardware nor virtual", () => {
+  assert.throws(() => createBus(cfgWith([]), "wireless" as never, "dev.X", ""), err("Tipo de barramento inválido"))
+  assert.throws(() => createBus(cfgWith([]), "" as never, "", ""), err("Tipo de barramento inválido"))
+})
+
+test("names and aliases are capped at 64 characters, counting emoji once", () => {
+  const long = "x".repeat(65)
+  const limit = "x".repeat(64)
+  const tooLong = err("Nome muito longo (máximo 64 caracteres)")
+  assert.throws(() => createBus(cfgWith([]), "virtual", "", long), tooLong)
+  assert.equal(createBus(cfgWith([]), "virtual", "", limit).buses[0]?.alias, limit)
+  assert.equal(createBus(cfgWith([]), "virtual", "", "🎧".repeat(64)).buses[0]?.alias, "🎧".repeat(64))
+  assert.throws(() => renameBus(cfgWith([bus("B1")]), "B1", long), tooLong)
+  assert.throws(() => renameSource(cfgWith([]), "app:Chrome", long), tooLong)
+  assert.equal(renameSource(cfgWith([]), "app:Chrome", limit).sources["app:Chrome"]?.name, limit)
+  assert.deepEqual(validateAlias(cfgWith([bus("B1")]), "B1", long), { ok: false, message: tooLong.message })
+  assert.deepEqual(validateAlias(cfgWith([bus("B1")]), "B1", limit), { ok: true })
+})
+
+test("previousSink and previousSource never keep one of sid-mixer's own nodes", () => {
+  const cfg = cfgWith([], { prefs: { ...defaultConfig().prefs, previousSink: "real.sink" } })
+  assert.equal(setPref(cfg, "previousSink", "sid-mixer.system").prefs.previousSink, "real.sink")
+  assert.equal(setPref(cfg, "previousSource", "sid-mixer.B1.out").prefs.previousSource, null)
+  assert.equal(setPref(cfg, "previousSource", "real.mic").prefs.previousSource, "real.mic")
+  assert.equal(setPref(cfg, "previousSink", null).prefs.previousSink, null)
+  const polluted = JSON.stringify({ prefs: { previousSink: "sid-mixer.system", previousSource: "real.mic" } })
+  assert.deepEqual(
+    [loadConfig(polluted).prefs.previousSink, loadConfig(polluted).prefs.previousSource],
+    [null, "real.mic"]
+  )
 })
