@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "@girs/gjs",
+      "@girs/gjs/dom",
+      "@girs/gjs/ambient",
+      "@girs/glib-2.0/ambient",
+      "@girs/gio-2.0/ambient",
+      "@girs/gtk-4.0/ambient",
+      "@girs/adw-1/ambient",
+      "@girs/gst-1.0/ambient",
+      "@girs/gnome-shell/ambient",
+      "@girs/gnome-shell/extensions/global"
+    ]
+  },
+  "include": ["src/daemon", "src/app", "src/extension", "tests/fake-daemon.ts"],
+  "references": [{ "path": "./tsconfig.core.json" }]
+}
