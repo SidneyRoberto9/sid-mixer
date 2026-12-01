@@ -1,9 +1,10 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
-import { loadConfig } from "../core/config.js"
+import { isCorruptConfig, loadConfig } from "../core/config.js"
 import type { Config } from "../core/types.js"
 
 const SAVE_DELAY_MS = 500
+const RETRY_MS = 5000
 
 // $XDG_CONFIG_HOME/sid-mixer/config.json (GLib honours XDG_CONFIG_HOME).
 export const configPath = (): string => GLib.build_filenamev([GLib.get_user_config_dir(), "sid-mixer", "config.json"])
@@ -22,7 +23,11 @@ export class Store {
   private timer = 0
 
   constructor(private readonly path: string = configPath()) {
-    this.current = loadConfig(readText(path))
+    const text = readText(path)
+    if (isCorruptConfig(text)) {
+      this.setAside()
+    }
+    this.current = loadConfig(text)
   }
 
   get config(): Config {
@@ -31,13 +36,7 @@ export class Store {
 
   set(next: Config): void {
     this.current = next
-    if (this.timer === 0) {
-      this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SAVE_DELAY_MS, () => {
-        this.timer = 0
-        this.write()
-        return GLib.SOURCE_REMOVE
-      })
-    }
+    this.arm(SAVE_DELAY_MS)
   }
 
   // Writes now, e.g. on shutdown, instead of waiting for the debounce.
@@ -46,6 +45,27 @@ export class Store {
       GLib.source_remove(this.timer)
       this.timer = 0
       this.write()
+    }
+  }
+
+  private arm(ms: number): void {
+    if (this.timer === 0) {
+      this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        this.timer = 0
+        this.write()
+        return GLib.SOURCE_REMOVE
+      })
+    }
+  }
+
+  // The first save would overwrite a file that could not be read: keep it as config.json.bad for the user.
+  private setAside(): void {
+    const bad = `${this.path}.bad`
+    try {
+      Gio.File.new_for_path(this.path).move(Gio.File.new_for_path(bad), Gio.FileCopyFlags.OVERWRITE, null, null)
+      console.log(`sid-mixerd: ${this.path} is unreadable, moved to ${bad}; starting with defaults`)
+    } catch (error) {
+      console.log(`sid-mixerd: ${this.path} is unreadable and could not be moved to ${bad}: ${error}`)
     }
   }
 
@@ -61,7 +81,8 @@ export class Store {
         null
       )
     } catch (error) {
-      console.log(`sid-mixerd: could not write ${this.path}: ${error}`)
+      console.log(`sid-mixerd: could not write ${this.path}, retrying: ${error}`)
+      this.arm(RETRY_MS)
     }
   }
 }

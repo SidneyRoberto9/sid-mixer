@@ -5,6 +5,7 @@ import {
   createBus,
   defaultConfig,
   isBusId,
+  isCorruptConfig,
   loadConfig,
   nextBusId,
   removeBus,
@@ -62,6 +63,13 @@ test("loadConfig falls back to defaults for null, garbage and non-object JSON", 
   assert.deepEqual(loadConfig("{garbage"), defaultConfig())
   assert.deepEqual(loadConfig("[1,2]"), defaultConfig())
   assert.deepEqual(loadConfig("null"), defaultConfig())
+})
+
+test("isCorruptConfig tells a file that is there but unreadable from a missing one", () => {
+  assert.equal(isCorruptConfig(null), false)
+  assert.equal(isCorruptConfig(JSON.stringify(defaultConfig())), false)
+  assert.equal(isCorruptConfig("{garbage"), true)
+  assert.equal(isCorruptConfig("[1,2]"), true)
 })
 
 test("loadConfig round-trips a valid config and drops unknown keys", () => {

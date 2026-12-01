@@ -186,6 +186,18 @@ const parsePrefs = (raw: unknown, buses: Bus[]): Prefs => {
   }
 }
 
+// Text that is there but is no config object: the daemon sets it aside instead of saving defaults over it.
+export const isCorruptConfig = (json: string | null): boolean => {
+  if (json === null) {
+    return false
+  }
+  try {
+    return !isRec(JSON.parse(json))
+  } catch {
+    return true
+  }
+}
+
 export const loadConfig = (json: string | null): Config => {
   if (json === null) {
     return defaultConfig()
