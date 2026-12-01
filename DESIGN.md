@@ -76,6 +76,7 @@ No logo yet.
 - 2026-12-01 — Screens on Doop page "Telas": 1.1 popover (default, first time, PipeWire down, states sheet), 2.1 window (default, no buses, many, PipeWire down, states sheet), 2.2 new-bus dialog states, 2.3 remove confirmation.
 - 2026-12-01 — GNOME's volume keys and Settings move Som do sistema (it is the default output) and its fader follows them: the daemon adopts that node's volume and mute into the config and pushes the saved ones only to a new node or after a change made in sid-mixer. Volume keys driving a bus stays declined.
 - 2026-12-01 — The test beep plays into every connected physical bus (its `sid-mixer.<A*>` sink), so delay and bus volume are heard; the default output is only taken while at least one physical bus is connected.
+- 2026-12-01 — Pointer cursor on every clickable control, grab/grabbing on faders and drag handles, not-allowed on disabled ones. GTK sets it per widget (`set_cursor_from_name`, one helper in `src/app/widgets/ui.ts`) because GTK CSS has no `cursor` property; the Shell popover sets it with `global.display.set_cursor` on enter/leave (hand only: `Meta.Cursor` has no grab in Shell 46).
 
 ## Open questions
 - Per-source EQ, pan or effects (noise suppression for the mic)? Out of scope until asked.
