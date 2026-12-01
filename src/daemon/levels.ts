@@ -4,6 +4,8 @@ import type Gst from "gi://Gst?version=1.0"
 import { spaJsonString } from "../core/spa.js"
 import { type Levels, METER_APP_NAME } from "../core/types.js"
 
+const GNOME_LEVEL_METER_APP_ID = "org.gnome.VolumeControl"
+
 const INTERVAL_NS = 33333333
 const EMIT_MS = 33
 const SILENCE_DB = -120
@@ -143,11 +145,16 @@ export class LevelMeter {
       const source = make("pipewiresrc")
       source.set_property("target-object", target.node)
       // Marked as ours so the HFP warning never takes a meter for an app using the headset microphone.
+      // The application.id is the one GNOME Shell skips for its own level meters (status/volume.js),
+      // so showing the meters does not light the "microphone in use" indicator in the top bar.
       const props = [
         `application.name=${spaJsonString(METER_APP_NAME)}`,
+        `application.id=${spaJsonString(GNOME_LEVEL_METER_APP_ID)}`,
         ...(target.sink ? ["stream.capture.sink=true"] : []),
       ]
       source.set_property("stream-properties", gst.Structure.new_from_string(`props,${props.join(",")}`))
+      // GNOME reads the id through pipewire-pulse, which takes application.* from the client too.
+      source.set_property("client-properties", gst.Structure.new_from_string(`props,${props.slice(0, 2).join(",")}`))
       const caps = make("capsfilter")
       caps.set_property("caps", gst.Caps.from_string("audio/x-raw,channels=2"))
       const level = make("level")
