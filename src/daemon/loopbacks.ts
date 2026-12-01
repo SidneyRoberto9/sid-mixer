@@ -1,0 +1,218 @@
+import Gio from "gi://Gio"
+import GLib from "gi://GLib"
+import { busNodeName, busOutNodeName, SYSTEM_NODE, SYSTEM_OUT_NODE } from "../core/planner.js"
+import { spaJsonString } from "../core/spa.js"
+import type { Bus } from "../core/types.js"
+
+const SIGTERM = 15
+const MAX_BACKOFF_MS = 30000
+const STABLE_AFTER_MS = 10000
+const STOP_GRACE_MS = 2000
+
+export const SYSTEM_KEY = "system"
+
+export type LoopbackSpec = {
+  key: string
+  // Same string = same audio behaviour. A change restarts only this loopback.
+  fingerprint: string
+  argv: string[]
+}
+
+export const systemLoopback = (): LoopbackSpec => ({
+  key: SYSTEM_KEY,
+  fingerprint: SYSTEM_KEY,
+  argv: [
+    "pw-loopback",
+    "--name",
+    SYSTEM_NODE,
+    "--capture-props",
+    `{ media.class=Audio/Sink node.name=${SYSTEM_NODE} node.description=${spaJsonString("sid-mixer")} audio.position=[FL FR] }`,
+    "--playback-props",
+    `{ node.name=${SYSTEM_OUT_NODE} node.passive=true node.autoconnect=false audio.position=[FL FR] }`,
+  ],
+})
+
+export const busLoopback = (bus: Bus): LoopbackSpec => {
+  const name = busNodeName(bus.id)
+  const out = busOutNodeName(bus.id)
+  const label = bus.alias === "" ? bus.id : `${bus.id} · ${bus.alias}`
+  const capture = `{ media.class=Audio/Sink node.name=${name} node.description=${spaJsonString(`sid-mixer ${label}`)} }`
+  const playback =
+    bus.kind === "hardware"
+      ? `{ node.name=${out} target.object=${spaJsonString(bus.devicePwName ?? "")} node.dont-reconnect=true }`
+      : `{ media.class=Audio/Source node.name=${out} node.description=${spaJsonString(`sid-mixer ${label}`)} }`
+  const delay = bus.kind === "hardware" && bus.delayMs > 0 ? ["--delay", String(bus.delayMs / 1000)] : []
+  return {
+    key: bus.id,
+    // The alias only feeds node.description: renaming must not interrupt the audio.
+    fingerprint: JSON.stringify([bus.kind, bus.devicePwName, bus.delayMs]),
+    argv: ["pw-loopback", "--name", name, ...delay, "--capture-props", capture, "--playback-props", playback],
+  }
+}
+
+type Entry = {
+  spec: LoopbackSpec
+  proc: Gio.Subprocess | null
+  startedAt: number
+  failures: number
+  timer: number
+  restarting: boolean
+}
+
+const nowMs = (): number => Math.floor(GLib.get_monotonic_time() / 1000)
+
+// Keeps one pw-loopback child per bus (plus the system one) alive: restarts crashed ones with
+// backoff, restarts changed ones, kills them all on shutdown.
+export class Loopbacks {
+  private entries = new Map<string, Entry>()
+
+  // `canRun` is asked before every (re)start: a bus whose device is gone must not be started, because
+  // WirePlumber could link its output to the default sink (sid-mixer itself) instead.
+  constructor(private readonly canRun: (key: string) => boolean) {}
+
+  keys(): string[] {
+    return [...this.entries.keys()]
+  }
+
+  has(key: string): boolean {
+    return this.entries.has(key)
+  }
+
+  // True when a loopback runs under this key with different audio behaviour than `spec` asks for.
+  changed(spec: LoopbackSpec): boolean {
+    const entry = this.entries.get(spec.key)
+    return entry !== undefined && entry.spec.fingerprint !== spec.fingerprint
+  }
+
+  startedAgoMs(key: string): number {
+    const entry = this.entries.get(key)
+    return entry === undefined ? Number.POSITIVE_INFINITY : nowMs() - entry.startedAt
+  }
+
+  ensure(spec: LoopbackSpec): void {
+    const entry = this.entries.get(spec.key)
+    if (entry === undefined) {
+      const created: Entry = { spec, proc: null, startedAt: 0, failures: 0, timer: 0, restarting: false }
+      this.entries.set(spec.key, created)
+      this.spawn(created)
+    } else if (entry.spec.fingerprint !== spec.fingerprint) {
+      entry.spec = spec
+      this.restart(spec.key)
+    }
+  }
+
+  // Waits for the old process to exit before the new one starts, so names never overlap.
+  restart(key: string): void {
+    const entry = this.entries.get(key)
+    if (entry === undefined) {
+      return
+    }
+    entry.restarting = true
+    if (entry.proc === null) {
+      this.respawn(entry, 0)
+    } else {
+      entry.proc.send_signal(SIGTERM)
+    }
+  }
+
+  stop(key: string): void {
+    const entry = this.entries.get(key)
+    if (entry === undefined) {
+      return
+    }
+    this.entries.delete(key)
+    this.clearTimer(entry)
+    entry.proc?.send_signal(SIGTERM)
+  }
+
+  stopAll(): Promise<void> {
+    const procs = [...this.entries.values()].map((entry) => entry.proc)
+    for (const key of this.keys()) {
+      this.stop(key)
+    }
+    return new Promise((resolve) => {
+      let pending = procs.length
+      const done = (): void => {
+        pending -= 1
+        if (pending <= 0) {
+          resolve()
+        }
+      }
+      if (pending === 0) {
+        resolve()
+      }
+      for (const proc of procs) {
+        if (proc === null) {
+          done()
+          continue
+        }
+        const killer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STOP_GRACE_MS, () => {
+          proc.force_exit()
+          return GLib.SOURCE_REMOVE
+        })
+        proc.wait_async(null, () => {
+          GLib.source_remove(killer)
+          done()
+        })
+      }
+    })
+  }
+
+  private clearTimer(entry: Entry): void {
+    if (entry.timer !== 0) {
+      GLib.source_remove(entry.timer)
+      entry.timer = 0
+    }
+  }
+
+  private spawn(entry: Entry): void {
+    entry.restarting = false
+    if (!this.canRun(entry.spec.key)) {
+      this.entries.delete(entry.spec.key)
+      return
+    }
+    entry.startedAt = nowMs()
+    let proc: Gio.Subprocess
+    try {
+      proc = Gio.Subprocess.new(entry.spec.argv, Gio.SubprocessFlags.NONE)
+    } catch (error) {
+      console.log(`sid-mixerd: cannot start ${entry.spec.key} loopback: ${error}`)
+      this.exited(entry)
+      return
+    }
+    entry.proc = proc
+    proc.wait_async(null, () => {
+      if (entry.proc === proc) {
+        entry.proc = null
+        this.exited(entry)
+      }
+    })
+  }
+
+  private exited(entry: Entry): void {
+    if (this.entries.get(entry.spec.key) !== entry) {
+      return
+    }
+    if (entry.restarting) {
+      this.respawn(entry, 0)
+      return
+    }
+    entry.failures = nowMs() - entry.startedAt > STABLE_AFTER_MS ? 1 : entry.failures + 1
+    const wait = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (entry.failures - 1))
+    console.log(`sid-mixerd: ${entry.spec.key} loopback exited, restarting in ${wait} ms`)
+    this.respawn(entry, wait)
+  }
+
+  private respawn(entry: Entry, waitMs: number): void {
+    this.clearTimer(entry)
+    if (waitMs === 0) {
+      this.spawn(entry)
+      return
+    }
+    entry.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, waitMs, () => {
+      entry.timer = 0
+      this.spawn(entry)
+      return GLib.SOURCE_REMOVE
+    })
+  }
+}
