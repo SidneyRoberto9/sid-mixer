@@ -10,10 +10,13 @@ import {
   renameBus,
   renameSource,
   reorder,
+  setBusPinned,
   setDelay,
+  setMute,
   setPref,
   setRoute,
   setSourceFlag,
+  setVolume,
   validateAlias,
 } from "../../src/core/config.js"
 import type { Bus, Config } from "../../src/core/types.js"
@@ -325,9 +328,54 @@ test("reducers return new configs and leave a deeply frozen input untouched", ()
     setSourceFlag(cfg, "x", "hidden", true),
     setPref(cfg, "autostart", false),
     changeDevice(cfg, "A1", "dev.other"),
+    setVolume(cfg, "A1", -3),
+    setVolume(cfg, "x", -3),
+    setMute(cfg, "A1", true),
+    setMute(cfg, "x", true),
+    setBusPinned(cfg, "A1", false),
   ]
   assert.equal(JSON.stringify(cfg), before)
   for (const next of results) {
     assert.notEqual(next, cfg)
   }
+})
+
+test("setVolume stores the dB on a bus and on a source", () => {
+  const cfg = cfgWith([bus("A1")], { sources: { x: { name: "Mic" } } })
+  assert.equal(setVolume(cfg, "A1", -12.5).buses[0]?.volumeDb, -12.5)
+  assert.deepEqual(setVolume(cfg, "x", -3).sources.x, { name: "Mic", volumeDb: -3 })
+  assert.deepEqual(setVolume(cfg, "app:Chrome", 0).sources["app:Chrome"], { volumeDb: 0 })
+})
+
+test("setVolume clamps to +6 dB and treats null and -Infinity as silence", () => {
+  const cfg = cfgWith([bus("B1")])
+  assert.equal(setVolume(cfg, "B1", 9).buses[0]?.volumeDb, 6)
+  assert.equal(setVolume(cfg, "B1", null).buses[0]?.volumeDb, null)
+  assert.equal(setVolume(cfg, "B1", Number.NEGATIVE_INFINITY).buses[0]?.volumeDb, null)
+  assert.equal(setVolume(cfg, "system", 12).sources.system?.volumeDb, 6)
+})
+
+test("setVolume rejects an unknown bus and a NaN volume", () => {
+  const cfg = cfgWith([bus("A1")])
+  assert.throws(() => setVolume(cfg, "B4", 0), err("Barramento inexistente"))
+  assert.throws(() => setVolume(cfg, "A1", Number.NaN), err("Volume inválido"))
+})
+
+test("setMute mutes a bus and a source and rejects an unknown bus", () => {
+  const cfg = cfgWith([bus("A1")])
+  assert.equal(setMute(cfg, "A1", true).buses[0]?.muted, true)
+  assert.equal(setMute(setMute(cfg, "A1", true), "A1", false).buses[0]?.muted, false)
+  assert.equal(setMute(cfg, "system", true).sources.system?.muted, true)
+  assert.throws(() => setMute(cfg, "A2", true), err("Barramento inexistente"))
+})
+
+test("setBusPinned pins and unpins a bus and rejects an unknown bus", () => {
+  const cfg = cfgWith([bus("A1"), bus("B1")])
+  const unpinned = setBusPinned(cfg, "B1", false)
+  assert.deepEqual(
+    unpinned.buses.map((b) => b.pinned),
+    [true, false]
+  )
+  assert.equal(setBusPinned(unpinned, "B1", true).buses[1]?.pinned, true)
+  assert.throws(() => setBusPinned(cfg, "B3", false), err("Barramento inexistente"))
 })

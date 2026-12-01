@@ -2,6 +2,7 @@ import type { Bus, BusKind, Config, OrderGroup, Prefs, SourceConfig, SourceGroup
 
 const MAX_BUSES = 9
 const MAX_DELAY_MS = 1000
+const MAX_DB = 6
 const DELAY_STEP_MS = 10
 const BUS_ID = /^([AB])[1-9]$/
 const ID_PREFIX: Record<BusKind, string> = { hardware: "A", virtual: "B" }
@@ -341,4 +342,27 @@ export const changeDevice = (cfg: Config, busId: string, pwName: string): Config
   }
   assertDeviceFree(cfg, pwName, busId)
   return patchBus(cfg, busId, { devicePwName: pwName })
+}
+
+const patchTarget = (cfg: Config, targetId: string, patch: Pick<Bus, "volumeDb"> | Pick<Bus, "muted">): Config => {
+  if (kindOfId(targetId) === null) {
+    return patchSource(cfg, targetId, patch)
+  }
+  findBus(cfg, targetId)
+  return patchBus(cfg, targetId, patch)
+}
+
+export const setVolume = (cfg: Config, targetId: string, db: number | null): Config => {
+  if (db !== null && Number.isNaN(db)) {
+    throw new Error("Volume inválido")
+  }
+  const volumeDb = db === null || db === Number.NEGATIVE_INFINITY ? null : Math.min(MAX_DB, db)
+  return patchTarget(cfg, targetId, { volumeDb })
+}
+
+export const setMute = (cfg: Config, targetId: string, muted: boolean): Config => patchTarget(cfg, targetId, { muted })
+
+export const setBusPinned = (cfg: Config, busId: string, pinned: boolean): Config => {
+  findBus(cfg, busId)
+  return patchBus(cfg, busId, { pinned })
 }
