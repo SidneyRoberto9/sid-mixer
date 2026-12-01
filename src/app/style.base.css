@@ -188,10 +188,19 @@ progressbar.sid-meter-bar progress { all: unset; border-radius: 3px; }
 .group-divider { min-width: 1px; background-color: @line; }
 .sid-strips-scroller, .sid-strips-scroller viewport { background-color: transparent; }
 .sid-strips-scroller scrollbar { background: none; border: none; padding: 0; }
-.sid-strips-scroller scrollbar.horizontal { margin: 0 20px 12px 20px; }
 .sid-strips-scroller scrollbar.vertical { margin: 0 4px 0 0; }
-.sid-strips-scroller scrollbar trough { background-color: @surface-2; border: none; border-radius: 0; min-width: 4px; min-height: 4px; }
-.sid-strips-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 0; min-width: 4px; min-height: 4px; margin: 0; }
+.sid-strips-scroller scrollbar trough { background-color: @surface-2; border: none; border-radius: 3px; min-width: 4px; }
+.sid-strips-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 3px; min-width: 4px; margin: 0; }
+/* StripScroll: the horizontal bar right under the strips, with how many strips are hidden on each side */
+.sid-strip-scroll { margin: 12px 20px 12px 20px; }
+.strip-scroll-count { font-size: 12px; color: @ink-dim; }
+scrollbar.strip-scroll-bar { background: none; border: none; padding: 0; }
+scrollbar.strip-scroll-bar trough { background-color: @surface-2; border: none; border-radius: 3px; min-height: 6px; transition: min-height 120ms; }
+scrollbar.strip-scroll-bar:hover trough { min-height: 8px; }
+scrollbar.strip-scroll-bar slider { background-color: @line-hover; border: none; border-radius: 3px; min-height: 6px; margin: 0; transition: background-color 120ms; }
+scrollbar.strip-scroll-bar:hover slider { min-height: 8px; }
+scrollbar.strip-scroll-bar slider:hover { background-color: @ink-faint; }
+scrollbar.strip-scroll-bar slider:active { background-color: @ink-dim; }
 .sid-fade { background-image: linear-gradient(to right, transparent, @ground); }
 .sid-drop-placeholder { border: 1px dashed @accent; background-color: @accent-soft; border-radius: 12px; }
 .sid-drop-denied { border: 1px dashed @line; border-radius: 12px; color: @ink-faint; font-size: 12px; padding: 12px; }

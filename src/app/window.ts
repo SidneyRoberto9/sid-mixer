@@ -107,8 +107,8 @@ export class MixerWindow implements DialogHost {
     this.popups = new PopupLayer(this.overlay)
     this.scroller = new Gtk.ScrolledWindow({
       hexpand: true,
-      vexpand: true,
-      hscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
+      propagate_natural_height: true,
+      hscrollbar_policy: Gtk.PolicyType.EXTERNAL,
       vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
       overlay_scrolling: false,
       css_classes: ["sid-strips-scroller"],
@@ -425,11 +425,16 @@ export class MixerWindow implements DialogHost {
     this.groups.append(this.divider)
     this.groups.append(this.appsGroup)
     this.scroller.set_child(this.groups)
-    const area = new Gtk.Overlay({ child: this.scroller, hexpand: true })
+    const hadj = this.scroller.get_hadjustment()
+    const scroll = this.buildStripScroll(hadj)
+    const column = vbox([], 0)
+    column.set_vexpand(true)
+    column.append(this.scroller)
+    column.append(scroll)
+    const area = new Gtk.Overlay({ child: column, hexpand: true })
     area.add_overlay(this.fade)
     this.fade.set_vexpand(true)
     this.fade.set_size_request(96, -1)
-    const hadj = this.scroller.get_hadjustment()
     const syncFade = (): void => {
       const more = hadj.get_value() + hadj.get_page_size() < hadj.get_upper() - 1
       this.fade.set_visible(more)
@@ -444,6 +449,41 @@ export class MixerWindow implements DialogHost {
     this.mainRow.append(this.sidebar)
 
     return this.mainRow
+  }
+
+  // StripScroll (Doop): the bar sits 12 px under the strips, not at the window's bottom edge, with the count of
+  // hidden strips on each side. ponytail: counts assume one 136 + 8 px slot per strip, so the 24 px group gap can
+  // be off by one near the divider; measure the strips' allocations if that ever matters.
+  private buildStripScroll(hadj: Gtk.Adjustment): Gtk.Widget {
+    const slot = 136 + 8
+    const before = new Gtk.Label({ css_classes: ["strip-scroll-count"] })
+    const after = new Gtk.Label({ css_classes: ["strip-scroll-count"] })
+    const bar = new Gtk.Scrollbar({
+      orientation: Gtk.Orientation.HORIZONTAL,
+      adjustment: hadj,
+      hexpand: true,
+      valign: Gtk.Align.CENTER,
+      css_classes: ["strip-scroll-bar"],
+    })
+    const row = hbox(["sid-strip-scroll"], 12)
+    row.append(before)
+    row.append(bar)
+    row.append(after)
+    const label = (n: number, sign: string): string => (n > 0 ? `${sign}${plural(n, "faixa", "faixas")}` : "")
+    const sync = (): void => {
+      const left = Math.ceil(Math.max(hadj.get_value() - 20, 0) / slot)
+      const right = Math.ceil(Math.max(hadj.get_upper() - hadj.get_value() - hadj.get_page_size() - 20, 0) / slot)
+      before.set_label(label(left, ""))
+      after.set_label(label(right, "+"))
+      before.set_visible(left > 0)
+      after.set_visible(right > 0)
+      row.set_visible(hadj.get_upper() - hadj.get_page_size() > 1)
+    }
+    hadj.connect("changed", sync)
+    hadj.connect("value-changed", sync)
+    sync()
+
+    return row
   }
 
   private buildSidebar(): void {
