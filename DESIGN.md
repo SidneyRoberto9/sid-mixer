@@ -1,0 +1,82 @@
+# DESIGN.md · sid-mixer
+
+> If this file and the code disagree, the code wins until the person decides. Note the conflict under Open questions.
+
+## Product
+Audio mixer for the Linux desktop (GNOME, PipeWire), inspired by the routing idea of Voicemeeter Banana.
+It runs as a GNOME Shell extension with an icon in the top bar. Clicking the icon opens a compact popover
+(master volumes and quick routing), and the popover has a button that opens the full mixer window.
+Sources (physical devices, virtual devices and apps playing audio) are listed dynamically from PipeWire,
+and each source can be routed to one or more buses that the user creates and removes.
+Main job: send any source to any bus in one click, and see at a glance what is going where.
+
+## Audience and voice
+One technical user (the owner) on their own desktop: streaming, calls, music. Brazilian Portuguese labels,
+short and direct; technical terms kept as they are (bus, dB, mute, PipeWire). Levels in dB (-12 dB), percentages
+only where GNOME uses them.
+
+## Mood
+Words: dark, precise, terminal-like (assumed, from the reference canvas).
+Never like: hardware skeuomorphism (brushed metal, gloss, 3D knobs), a different colour per section, tiny text,
+the dense fixed panel of Voicemeeter.
+
+## Brand
+Colours, type and radii come from the Doop canvas "Monitor Claude · Portal Wi-Fi da T-Display S3" (`OzpoiaoMas`),
+applied with the 60-30-10 rule:
+- 60% ground: `#0E0A16` (ground) and `#171126` (surface).
+- 30% structure: `#22193A` (surface-2), `#3A2C58` (lines), `#9D8CC4` (secondary text), `#E9DEFF` (ink).
+- 10% accent: `#A970FF`, only on active state: an active route, the focused control, signal level.
+- Status: `#7EE0B5` ok / signal present, `#FF6B8A` clip / danger.
+- Font: JetBrains Mono for everything. Radius 2px. Spacing scale 4/8/12/16/24/32.
+No logo yet.
+
+## References
+- Voicemeeter Banana — take: the idea of routing a source to buses (A/B buttons); avoid: its fixed layout,
+  skeuomorphic look, mixed section colours and small text.
+- Doop canvas `OzpoiaoMas` — take: palette, mono type, 2px radius, flat surfaces; avoid: nothing noted.
+
+## Constraints
+- Two surfaces: GNOME top-bar popover (about 400px wide, follows GNOME Shell popover conventions) and a
+  resizable desktop window (designed at 1280×800).
+- Dynamic content: any number of sources and buses; the layout must hold 1 source and 20 sources,
+  1 bus and 8 buses, and long device names.
+- Dark theme only (assumed).
+- Keyboard reachable controls; contrast WCAG AA on ink and secondary text.
+- Motion only for level meters (live) and state changes.
+- Icons: one outline set (assumed).
+
+## Decisions log
+- 2026-12-01 — Top-bar popover plus a full mixer window — the popover gives quick control, the window has room for the matrix.
+- 2026-12-01 — Fully dynamic sources and buses — PipeWire exposes devices and apps dynamically; a fixed 3+2 / A1-A3 B1-B2 layout would hide most of them.
+- 2026-12-01 — From Voicemeeter, only the routing idea — its look and fixed layout are what to avoid.
+- 2026-12-01 — Colours from the Monitor Claude canvas, 60-30-10 — the person asked for these colours and this rule.
+- 2026-12-01 — Design lives in Doop canvas `VMfOKaN7Bp` (sid-mixer · Mixer de áudio GNOME); tokens there are the source of truth.
+- 2026-12-01 — warn is yellow `#F2C46D`, not the source lilac `#C9A2FF` — a lilac warning on the VU would blur into the purple accent (approved).
+- 2026-12-01 — Components in Doop: Icon, RouteToggle, IconButton, Button, Meter, Fader, Strip, PopoverRow — one Strip with role=source|bus instead of two strip components, since buses and sources share fader, mute and name.
+- 2026-12-01 — Strip content width 136px (160px total) — at 112px the device detail ("USB · entrada") was cut.
+- 2026-12-01 — Window: sources as vertical strips grouped "entradas | apps" in one scrolling row; buses in a fixed 400px right sidebar as horizontal rows — vertical bus strips next to sources left room for only ~3 sources at 1280px.
+- 2026-12-01 — Vertical fader/VU 280px tall (was 180px) — more precision and the window had empty space below the strips.
+- 2026-12-01 — Panel icon changes state: pink mic-off when the default mic is muted, pink alert when PipeWire is down — mute is visible without opening.
+- 2026-12-01 — Removing a bus asks for confirmation (dialog listing the routes that will be cut), not undo — person's choice; Button gained tone=danger for it.
+- 2026-12-01 — Popover shows pinned items; with none pinned it falls back to default output + input plus a hint — never empty.
+- 2026-12-01 — New components: TextField, Select, EmptyState, Dialog, PanelIcon, TopBar, Popover, WindowHeader, InlineError; Icon gained micoff, chevron, alert, sliders, x, trash; tokens --color-shell and --color-desktop (context only).
+- 2026-12-01 — Multi-output: one source can play on several buses at once (A1+A2+A3). A "Som do sistema" strip (first in entradas, and first row of the popover) carries everything that uses the GNOME default output — so notifications and unrouted apps also go to several outputs without routing each app.
+- 2026-12-01 — OS integration (person's choice): sid-mixer registers as GNOME default output and default microphone (a chosen virtual bus), and can start with the session. Not chosen for now: volume keys and "follow GNOME's output choice".
+- 2026-12-01 — Per-bus delay in ms (0–1000, step 10) with a suggestion when Bluetooth is detected. The delay goes on the faster outputs so they wait for the slowest one; a test beep plays on all outputs.
+- 2026-12-01 — "sid-mixer is not the default output" is a whole-app warning, so it is a banner under the window header, not a notice inside the strip.
+- 2026-12-01 — Strip menu ···: source = Renomear, Fixar no painel, Trocar dispositivo, Lembrar rotas (apps), Ocultar; bus = Renomear, Trocar saída, Fixar no painel, Ajustar atraso, Remover (danger, last). Disabled items say why on the right. Hidden strips come back from Preferências.
+- 2026-12-01 — New components: Menu, MenuItem, Toggle, Stepper; InlineError gained tone=warn and an action slot; WindowHeader gained a settings button; Icon gained settings, check, bluetooth, system.
+- 2026-12-01 — Delay suggestion comes only from the latency PipeWire reports per output (difference to the slowest, rounded to 10 ms). If PipeWire reports none, no suggestion is shown; the person tunes by ear with the test beep. The app never estimates.
+- 2026-12-01 — Reorder by dragging with animation: grab the strip header; lift 120 ms (shadow, accent border), neighbours slide 160 ms, drop 120 ms; Esc cancels; strips stay within their group (entradas / apps); buses reorder vertically; Alt+arrows from the keyboard with a screen-reader announcement; no sliding under GNOME's reduce-animation. Order is saved and shared with the popover.
+- 2026-12-01 — Guide boards (Fundação, Componentes) updated with every component added after v0, plus the drag motion values.
+- 2026-12-01 — Older screens (1.1 popover, 2.1 window default and "many") now show the Som do sistema row/strip; B2 is labelled as GNOME's default microphone.
+- 2026-12-01 — 2.9: Rename (source name is local to sid-mixer; bus code never changes, alias must be unique), Change output/device (live PipeWire list, free first, taken/off disabled with the reason; keeps routes and delay), Tooltip with full name + PipeWire id after 500 ms.
+- 2026-12-01 — 2.10: below 1100 px the bus sidebar collapses to a 72 px rail (BusRailItem: code + mini VU; click opens the full sidebar as an overlay); window minimum 640×600. Bluetooth falling to call profile (A2DP→HFP) gets a warning on that bus offering another mic. Sample-rate mismatch is info only (PipeWire resamples). First run offers "Criar A1 com <saída atual>", which also makes sid-mixer the default output and routes Som do sistema → A1.
+- 2026-12-01 — Clickable prototype on page "Telas" (start: 1.1 popover): Abrir mixer → window; gear → Preferências; Novo barramento → dialog; A1 ··· → menu → Ajustar atraso; B2 ··· → menu → Remover; Esc closes overlays; window ✕ goes back. Modals live on page "Protótipo · modais".
+- 2026-12-01 — Screens on Doop page "Telas": 1.1 popover (default, first time, PipeWire down, states sheet), 2.1 window (default, no buses, many, PipeWire down, states sheet), 2.2 new-bus dialog states, 2.3 remove confirmation.
+
+## Open questions
+- Per-source EQ, pan or effects (noise suppression for the mic)? Out of scope until asked.
+- Volume keys controlling a bus, and A1 following the output chosen in GNOME Settings — declined for now.
+- Light theme ever needed? (assumed no)
+- Product name: "sid-mixer" is the folder name (assumed).
