@@ -16,6 +16,7 @@ import {
   type BusWarning,
   type Config,
   type Graph,
+  type GraphDefaults,
   METER_APP_NAME,
   NODE_PREFIX,
   type Node,
@@ -50,6 +51,17 @@ type Draft = {
 }
 
 type BusView = { bus: Bus; device: Node | undefined; connected: boolean }
+
+// WirePlumber can keep a configured default after the node disappears and the current default falls back.
+export const holdsDefault = (
+  defaults: GraphDefaults,
+  kind: "sink" | "source",
+  isOurs: (name: string) => boolean
+): boolean => {
+  const configured = kind === "sink" ? defaults.configuredSink : defaults.configuredSource
+  const held = configured ?? defaults[kind]
+  return held !== null && isOurs(held)
+}
 
 const khz = (hz: number): string => {
   const value = hz / 1000

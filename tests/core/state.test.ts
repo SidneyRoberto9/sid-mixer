@@ -3,13 +3,21 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { defaultConfig } from "../../src/core/config.js"
 import { parseGraph } from "../../src/core/pwgraph.js"
-import { buildState, defaultMicNode, type Runtime, resolveDefaultMic, sourceExists } from "../../src/core/state.js"
+import {
+  buildState,
+  defaultMicNode,
+  holdsDefault,
+  type Runtime,
+  resolveDefaultMic,
+  sourceExists,
+} from "../../src/core/state.js"
 import {
   BEEP_APP_NAME,
   type Bus,
   type Config,
   type Graph,
   METER_APP_NAME,
+  NODE_PREFIX,
   type State,
   type StateBus,
   type StateSource,
@@ -120,6 +128,47 @@ const busOf = (state: State, id: string): StateBus => {
   assert.ok(found, `bus ${id} missing`)
   return found
 }
+
+const noDefaults = parseGraph([]).defaults
+const isMixerNode = (name: string): boolean => name.startsWith(NODE_PREFIX)
+
+test("holdsDefault finds a configured bus microphone after WirePlumber falls back", () => {
+  const defaults = { ...noDefaults, source: INTERNAL_MIC, configuredSource: "sid-mixer.B1.out" }
+  assert.equal(holdsDefault(defaults, "source", isMixerNode), true)
+})
+
+test("holdsDefault finds a configured system sink after WirePlumber falls back", () => {
+  const defaults = { ...noDefaults, sink: ANALOG, configuredSink: "sid-mixer.system" }
+  assert.equal(holdsDefault(defaults, "sink", isMixerNode), true)
+})
+
+test("holdsDefault uses the current default when no configured default exists", () => {
+  const defaults = { ...noDefaults, sink: "sid-mixer.system" }
+  assert.equal(holdsDefault(defaults, "sink", isMixerNode), true)
+})
+
+test("holdsDefault respects a configured hardware device even when the current default is sid-mixer", () => {
+  const defaults = {
+    sink: "sid-mixer.system",
+    configuredSink: ANALOG,
+    source: "sid-mixer.B1.out",
+    configuredSource: INTERNAL_MIC,
+  }
+  assert.equal(holdsDefault(defaults, "sink", isMixerNode), false)
+  assert.equal(holdsDefault(defaults, "source", isMixerNode), false)
+})
+
+test("holdsDefault can recognize a physical mic chosen by sid-mixer after it is unplugged", () => {
+  const defaults = { ...noDefaults, source: INTERNAL_MIC, configuredSource: SNOWBALL }
+  assert.equal(
+    holdsDefault(defaults, "source", (name) => name === SNOWBALL),
+    true
+  )
+})
+
+test("holdsDefault returns false when both defaults for that kind are absent", () => {
+  assert.equal(holdsDefault(noDefaults, "source", isMixerNode), false)
+})
 
 test("buildState on the real graph and the test config matches the stored snapshot", () => {
   const graph = parseGraph(dump)
