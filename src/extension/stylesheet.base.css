@@ -132,6 +132,7 @@
   spacing: 2px;
   background-color: {{color-surface}};
   border: 1px solid {{color-line}};
+  border-radius: {{radius-card}};
 }
 
 .sid-mixer-select-group {
@@ -261,11 +262,12 @@
 
 .sid-mixer-meter-bar {
   height: 3px;
+  border-radius: {{radius-track}};
   background-color: {{color-surface-2}};
 }
 
-.sid-mixer-meter-accent {
-  background-color: {{color-accent}};
+.sid-mixer-meter-ok {
+  background-color: {{color-ok}};
 }
 
 .sid-mixer-meter-warn {
@@ -335,14 +337,14 @@
 }
 
 .sid-mixer-route:checked {
-  background-color: {{color-accent}};
+  background-color: {{color-accent-soft}};
   border-color: {{color-accent}};
-  color: {{color-on-accent}};
+  color: {{color-accent}};
 }
 
 .sid-mixer-route:checked:hover {
-  background-color: {{color-accent-hover}};
   border-color: {{color-accent-hover}};
+  color: {{color-accent-hover}};
 }
 
 .sid-mixer-route:disabled,

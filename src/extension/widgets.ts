@@ -12,7 +12,7 @@ export const FADER_WIDTH = 250
 const THUMB_WIDTH = 12
 const THUMB_HEIGHT = 16
 const TRACK_HEIGHT = 4
-const METER_ACCENT_END = 0.78
+const METER_OK_END = 0.78
 const METER_WARN_END = 0.94
 
 // St actors never change the pointer by themselves, so every clickable actor in the popover asks the display for the
@@ -84,7 +84,7 @@ const roundedRect = (cr: Cairo, x: number, y: number, w: number, h: number, r: n
 }
 
 // ui/slider.js keeps the drag, scroll and keyboard handling; only the painting is replaced so the thumb is the
-// square 12x16 handle of the Doop Fader instead of the round Shell one. Colours come from the stylesheet.
+// rounded 12x16 handle of the Doop Fader instead of the round Shell one. Colours come from the stylesheet.
 const FaderSlider = GObject.registerClass(
   class FaderSlider extends Slider {
     private pressed = false
@@ -116,10 +116,10 @@ const FaderSlider = GObject.registerClass(
       const trackY = (height - TRACK_HEIGHT) / 2
 
       cr.setSourceColor(colour("-sid-track"))
-      cr.rectangle(0, trackY, width, TRACK_HEIGHT)
+      roundedRect(cr, 0, trackY, width, TRACK_HEIGHT, TRACK_HEIGHT / 2)
       cr.fill()
       cr.setSourceColor(colour("-sid-fill"))
-      cr.rectangle(0, trackY, centre, TRACK_HEIGHT)
+      roundedRect(cr, 0, trackY, centre, TRACK_HEIGHT, TRACK_HEIGHT / 2)
       cr.fill()
 
       const thumbX = centre - half
@@ -127,11 +127,11 @@ const FaderSlider = GObject.registerClass(
       const ring = this.has_key_focus() ? "-sid-ring-focus" : this.hover || this.pressed ? "-sid-ring-hover" : null
       if (ring) {
         cr.setSourceColor(colour(ring))
-        roundedRect(cr, thumbX - 2, thumbY - 2, THUMB_WIDTH + 4, THUMB_HEIGHT + 4, 3)
+        roundedRect(cr, thumbX - 2, thumbY - 2, THUMB_WIDTH + 4, THUMB_HEIGHT + 4, 8)
         cr.fill()
       }
       cr.setSourceColor(this.pressed ? colour("-sid-thumb-active") : node.get_foreground_color())
-      roundedRect(cr, thumbX, thumbY, THUMB_WIDTH, THUMB_HEIGHT, 2)
+      roundedRect(cr, thumbX, thumbY, THUMB_WIDTH, THUMB_HEIGHT, 6)
       cr.fill()
       cr.setSourceColor(colour("-sid-notch"))
       cr.rectangle(centre - 1, thumbY + 4, 2, THUMB_HEIGHT - 8)
@@ -143,7 +143,7 @@ const FaderSlider = GObject.registerClass(
 
 export const makeFader = (): Slider => handCursor(new FaderSlider())
 
-// One L/R pair of 3 px bars. Each bar is three contiguous segments (accent, warn, danger) sized from the level.
+// One L/R pair of 3 px bars. Each bar is three contiguous segments (ok, warn, danger) sized from the level.
 export class LevelMeter {
   readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-meter" })
   private segments: St.Widget[][] = []
@@ -153,7 +153,7 @@ export class LevelMeter {
       const bar = new St.BoxLayout({ style_class: "sid-mixer-meter-bar", clip_to_allocation: true })
       bar.set_width(FADER_WIDTH)
       this.segments.push(
-        ["accent", "warn", "danger"].map((tone) => {
+        ["ok", "warn", "danger"].map((tone) => {
           const segment = new St.Widget({ style_class: `sid-mixer-meter-${tone}` })
           segment.set_width(0)
           bar.add_child(segment)
@@ -167,10 +167,10 @@ export class LevelMeter {
   setLevels(levels: [number, number] | null): void {
     this.segments.forEach((segments, channel) => {
       const frac = levels ? levelToFrac(levels[channel] ?? -120) : 0
-      const [accent, warn, danger] = segments as [St.Widget, St.Widget, St.Widget]
-      accent.set_width(Math.round(Math.min(frac, METER_ACCENT_END) * FADER_WIDTH))
+      const [ok, warn, danger] = segments as [St.Widget, St.Widget, St.Widget]
+      ok.set_width(Math.round(Math.min(frac, METER_OK_END) * FADER_WIDTH))
       warn.set_width(
-        Math.round(Math.min(Math.max(frac - METER_ACCENT_END, 0), METER_WARN_END - METER_ACCENT_END) * FADER_WIDTH)
+        Math.round(Math.min(Math.max(frac - METER_OK_END, 0), METER_WARN_END - METER_OK_END) * FADER_WIDTH)
       )
       danger.set_width(Math.round(Math.max(frac - METER_WARN_END, 0) * FADER_WIDTH))
     })
