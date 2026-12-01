@@ -34,11 +34,13 @@ const methods: Record<string, Method> = {
   SetHidden: (targetId: string, hidden: boolean) => mixer.setHidden(targetId, hidden),
   SetRememberRoutes: (sourceId: string, remember: boolean) => mixer.setRememberRoutes(sourceId, remember),
   MakeDefaultOutput: () => mixer.makeDefaultOutput(),
+  ReleaseDefaultOutput: () => mixer.releaseDefaultOutput(),
   SetDefaultMic: (busId: string) => mixer.setDefaultMic(busId),
   SetAutostart: (on: boolean) => mixer.setAutostart(on),
   FirstRunSetup: (devicePwName: string) => mixer.firstRunSetup(devicePwName),
   SubscribeLevels: (on: boolean, sender: string) => mixer.subscribeLevels(on, sender),
   PlayTestBeep: () => mixer.playTestBeep(),
+  MoveAppInput: (appSourceId: string, sourcePwName: string) => mixer.moveAppInput(appSourceId, sourcePwName),
 }
 
 const loop = new GLib.MainLoop(null, false)

@@ -19,8 +19,8 @@ import {
   appSourceId,
   busNodeName,
   busOutNodeName,
+  captureStreams,
   isBusConnected,
-  mapPorts,
   nodeByName,
   planLinks,
   planReconcile,
@@ -29,7 +29,7 @@ import {
   SYSTEM_OUT_NODE,
 } from "../core/planner.js"
 import { parseGraph } from "../core/pwgraph.js"
-import { buildState } from "../core/state.js"
+import { buildState, gnomeOutput } from "../core/state.js"
 import {
   type BusKind,
   type Config,
@@ -51,6 +51,7 @@ import {
   playTestBeep,
   pwDestroy,
   pwLink,
+  pwSetTarget,
   pwUnlink,
   wpctlMute,
   wpctlSetDefault,
@@ -67,6 +68,10 @@ const MIC_NOT_READY = "O microfone virtual ainda está iniciando. Tente de novo 
 const NEEDS_OUTPUT = "Crie uma saída física antes de tornar o sid-mixer o padrão."
 const DEFAULT_FAILED = "Não consegui trocar o padrão do GNOME. Tente de novo."
 const BEEP_FAILED = "Não consegui tocar o som de teste."
+const NO_PREVIOUS_OUTPUT = "Não achei a saída que o GNOME usava antes. Escolha uma em Configurações › Som."
+const MIC_GONE = "Esse microfone não está mais disponível."
+const APP_NOT_RECORDING = "Esse app não está mais gravando."
+const MOVE_FAILED = "Não consegui mover o app para esse microfone. Tente de novo."
 const BAD_DIRECTION = "Direção inválida"
 
 export type MixerOutput = {
@@ -100,7 +105,6 @@ export class Mixer {
   private recheck = 0
   private apps = new Set<string>()
   private lastSet = new Map<string, number>()
-  private detached = new Set<number>()
   private readonly loops = new Loopbacks((key) => this.canRun(key))
   private readonly meter: LevelMeter
   private readonly monitor: PwMonitor
@@ -260,6 +264,34 @@ export class Mixer {
     await this.commit(next)
   }
 
+  // The device is chosen before anything changes, so a missing one leaves the toggle on with a message.
+  async releaseDefaultOutput(): Promise<void> {
+    const previous = this.cfg.prefs.previousSink
+    const device = previous === null ? undefined : nodeByName(this.graph, previous)
+    if (device?.kind !== "hw-sink") {
+      throw new Error(NO_PREVIOUS_OUTPUT)
+    }
+    if (this.graph.defaults.sink === SYSTEM_NODE) {
+      await this.setDefault(device)
+    }
+    await this.commit(setPref(this.cfg, "defaultOutput", false))
+  }
+
+  async moveAppInput(appId: string, sourcePwName: string): Promise<void> {
+    const mic = nodeByName(this.graph, sourcePwName)
+    if (mic?.kind !== "hw-source") {
+      throw new Error(MIC_GONE)
+    }
+    const streams = captureStreams(this.graph, appId)
+    if (streams.length === 0) {
+      throw new Error(APP_NOT_RECORDING)
+    }
+    const moved = await Promise.all(streams.map((stream) => pwSetTarget(stream.id, mic.name)))
+    if (!moved.every((result) => result.ok)) {
+      throw new Error(MOVE_FAILED)
+    }
+  }
+
   async setDefaultMic(busId: string): Promise<void> {
     setPref(this.cfg, "defaultMicBus", busId)
     const out = nodeByName(this.graph, busOutNodeName(busId))
@@ -313,7 +345,6 @@ export class Mixer {
     this.adopted = false
     this.assertedOutput = false
     this.assertedMic = false
-    this.detached.clear()
     this.loops.stopAll()
     this.publish()
   }
@@ -394,7 +425,6 @@ export class Mixer {
     }
 
     await this.applyLinks(cfg, graph)
-    await this.restoreApps(cfg, graph)
     await this.applyVolumes(cfg, graph)
     await this.assertDefaults(cfg, graph)
     this.publish()
@@ -438,13 +468,7 @@ export class Mixer {
 
   private async applyLinks(cfg: Config, graph: Graph): Promise<void> {
     const plan = planLinks(graph, cfg)
-    const system = nodeByName(graph, SYSTEM_NODE)
     for (const id of plan.remove) {
-      const link = graph.links.find((candidate) => candidate.id === id)
-      const from = link === undefined ? undefined : graph.ports.get(link.outPort)?.nodeId
-      if (from !== undefined && system !== undefined && graph.ports.get(link?.inPort ?? -1)?.nodeId === system.id) {
-        this.detached.add(from)
-      }
       if (this.due(`unlink|${id}`)) {
         await pwUnlink(id)
       }
@@ -458,23 +482,6 @@ export class Mixer {
         const source = this.sourceOfPort(graph, outPort)
         console.log(`sid-mixerd: pw-link ${outPort} ${inPort} failed: ${result.err.trim()}`)
         this.out.error(source ?? "", "Não consegui conectar essa rota. Tente de novo.")
-      }
-    }
-  }
-
-  // planLinks takes a routed app off Som do sistema. When its last route goes away nothing links it
-  // back (WirePlumber only links new streams), so the app would stay silent: put it back.
-  private async restoreApps(cfg: Config, graph: Graph): Promise<void> {
-    const system = nodeByName(graph, SYSTEM_NODE)
-    for (const id of [...this.detached]) {
-      const node = graph.nodes.get(id)
-      if (node === undefined) {
-        this.detached.delete(id)
-      } else if (system !== undefined && !Object.values(cfg.routes[appSourceId(node)] ?? {}).some(Boolean)) {
-        this.detached.delete(id)
-        for (const [outPort, inPort] of mapPorts(node.ports.out, system.ports.in)) {
-          await pwLink(outPort, inPort)
-        }
       }
     }
   }
@@ -626,12 +633,11 @@ export class Mixer {
   private buildState(): State {
     const { graph } = this
     const cfg = this.cfg
-    const sinkName = graph.defaults.sink === SYSTEM_NODE ? cfg.prefs.previousSink : graph.defaults.sink
     return buildState(graph, cfg, {
       pipewireVersion: this.version,
       connected: this.connected,
       disconnectedSince: this.disconnectedSince,
-      gnomeOutputName: sinkName === null ? null : (nodeByName(graph, sinkName)?.description ?? null),
+      gnomeOutputName: gnomeOutput(graph, cfg)?.description ?? null,
       autostart: this.autostart,
     })
   }

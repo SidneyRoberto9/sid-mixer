@@ -82,6 +82,7 @@ loop_pid() { pgrep -f -- "pw-loopback --name $1( |\$)" | head -n 1; }
 float_between() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN{exit !(v>lo && v<hi)}'; }
 
 eq() { [ "$1" = "$2" ]; }
+eq_prop() { [ "$(prop "$1" "$2")" = "$3" ]; }
 default_is() { [ "$(default_of "$1")" = "$2" ]; }
 zero_sid_nodes() { [ "$(sid_nodes)" = 0 ]; }
 mute_is() { [ "$(chan_mute "$1")" = "$2" ]; }
@@ -215,6 +216,23 @@ grep -qF 'O máximo é 1000 ms. Acima disso o som fica visivelmente fora do víd
 gcall SetDelay A1 0 >/dev/null
 wait_until 10 "A1 restarted without --delay" eval '! tr "\0" " " <"/proc/$(loop_pid sid-mixer.A1)/cmdline" | grep -q -- --delay'
 
+step "Rename refreshes the node.description other apps see, restarting only that loopback"
+P_SYS=$(loop_pid sid-mixer.system)
+P_A1=$(loop_pid sid-mixer.A1)
+P_B1=$(loop_pid sid-mixer.B1)
+for typed in Ou Out Outra; do # typing: only the last name may restart the loopback
+  gcall Rename B1 "$(str "$typed")" >/dev/null
+  sleep 0.05
+done
+wait_until 10 "B1 description follows the new name" eq_prop sid-mixer.B1 node.description "sid-mixer B1 · Outra"
+wait_until 10 "B1.out description follows too" eq_prop sid-mixer.B1.out node.description "sid-mixer B1 · Outra"
+[ "$(loop_pid sid-mixer.B1)" != "$P_B1" ] || fail "B1 loopback was not restarted by the rename"
+eq "$(loop_pid sid-mixer.system)" "$P_SYS" || fail "system loopback was restarted by a rename"
+eq "$(loop_pid sid-mixer.A1)" "$P_A1" || fail "A1 loopback was restarted by a rename"
+eq "$(node_count sid-mixer.B1)" 1 || fail "duplicate B1 after the rename"
+gcall Rename B1 Chamada >/dev/null
+wait_until 10 "B1 description back to Chamada" eq_prop sid-mixer.B1 node.description "sid-mixer B1 · Chamada"
+
 step "mono mic -> stereo bus links FL and FR (Review Focus 3)"
 MIC=$(sj '[.sources[]|select(.kind=="mic" and .connected)] as $m | (($m|map(select(.id|test("mono")))[0]) // $m[0]).id // empty')
 if [ -n "$MIC" ]; then
@@ -266,7 +284,8 @@ wait_until 10 "A2 nodes gone" count_is sid-mixer.A2 0
 if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   step "FirstRunSetup on the current default output, default mic, SIGTERM restores both"
   gcall SetRoute system A1 false >/dev/null # only the device the person already listens on stays audible
-  gcall FirstRunSetup "$(str "$ORIG_sink")" >/dev/null
+  eq "$(sj '.gnomeOutputPwName')" "$ORIG_sink" || fail "gnomeOutputPwName is $(sj '.gnomeOutputPwName'), not the default sink"
+  gcall FirstRunSetup "$(str "$(sj '.gnomeOutputPwName')")" >/dev/null
   wait_until 15 "sid-mixer.system is the default sink" default_is sink sid-mixer.system
   wait_until 10 "state says isDefaultOutput" state_is .isDefaultOutput true
   eq "$(sj '.firstRun')" false || fail "firstRun"
@@ -278,6 +297,44 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   fi
   gcall SetDefaultMic B1 >/dev/null
   wait_until 10 "sid-mixer.B1.out is the default source" default_is source sid-mixer.B1.out
+
+  step "an app that loses its last route goes back to Som do sistema, from planLinks alone"
+  gst-launch-1.0 -q audiotestsrc wave=silence is-live=true ! audioconvert ! \
+    pipewiresink stream-properties="props,application.name=smokeapp,node.name=smoke-app" >/dev/null 2>&1 &
+  EXTRA=$!
+  wait_until 10 "the silent app is on sid-mixer.system" links_ge smoke-app sid-mixer.system 2
+  gcall SetRoute "$(str app:smokeapp)" A1 true >/dev/null
+  wait_until 10 "the app moved to A1 and left sid-mixer.system" eval 'links_ge smoke-app sid-mixer.A1 2 && links_eq smoke-app sid-mixer.system 0'
+  gcall SetRoute "$(str app:smokeapp)" A1 false >/dev/null
+  wait_until 10 "the app is back on sid-mixer.system" eval 'links_ge smoke-app sid-mixer.system 2 && links_eq smoke-app sid-mixer.A1 0'
+  kill "$EXTRA"
+  wait "$EXTRA" 2>/dev/null || true
+  EXTRA=""
+
+  step "MoveAppInput moves a recording stream to another microphone"
+  MICS=$(sj '[.sources[]|select(.kind=="mic" and .connected)|.id]|join(" ")')
+  read -r MIC1 MIC2 _ <<<"$MICS"
+  if [ -n "$MIC2" ]; then
+    pw-record --target "$MIC1" -P '{ application.name=smokerec node.name=smoke-rec }' /dev/null &
+    EXTRA=$!
+    wait_until 10 "the recording stream is fed by $MIC1" links_ge "$MIC1" smoke-rec 1
+    gcall MoveAppInput "$(str app:smokerec)" "$(str "$MIC2")" >/dev/null
+    wait_until 10 "the recording stream moved to $MIC2" eval 'links_ge "$MIC2" smoke-rec 1 && links_eq "$MIC1" smoke-rec 0'
+    msg=$(gcall MoveAppInput "$(str app:nobody)" "$(str "$MIC2")" 2>&1 || true)
+    grep -qF 'Esse app não está mais gravando.' <<<"$msg" || fail "MoveAppInput error text: $msg"
+    kill "$EXTRA"
+    wait "$EXTRA" 2>/dev/null || true
+    EXTRA=""
+  else
+    echo "fewer than two capture devices: skipped"
+  fi
+
+  step "ReleaseDefaultOutput gives the output back and turns the preference off"
+  gcall ReleaseDefaultOutput >/dev/null
+  wait_until 10 "default sink is the original again" default_is sink "$ORIG_sink"
+  wait_until 10 "state says isDefaultOutput false" state_is .isDefaultOutput false
+  gcall MakeDefaultOutput >/dev/null
+  wait_until 10 "sid-mixer.system is the default sink again" default_is sink sid-mixer.system
   echo "-- while sid-mixer is default: $(snap | tr '\n' ' ')"
   stop_daemon
   eq "$(default_of sink)" "$ORIG_sink" || fail "default sink not restored: $(default_of sink)"
@@ -288,6 +345,7 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   step "restart re-asserts the defaults; removing the default mic and the last output restores them (Review Focus 5)"
   start_daemon
   wait_until 20 "default sink asserted again" default_is sink sid-mixer.system
+  eq "$(sj '.gnomeOutputPwName')" "$ORIG_sink" || fail "gnomeOutputPwName lost while sid-mixer is the default: $(sj '.gnomeOutputPwName')"
   wait_until 20 "default source asserted again" default_is source sid-mixer.B1.out
   gcall RemoveBus B1 >/dev/null
   wait_until 10 "default source back to the previous mic" default_is source "$ORIG_source"

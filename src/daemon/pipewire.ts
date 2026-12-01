@@ -171,6 +171,10 @@ export const wpctlMute = (nodeId: number, muted: boolean): Promise<Result> =>
 
 export const wpctlSetDefault = (nodeId: number): Promise<Result> => run(["wpctl", "set-default", String(nodeId)])
 
+// WirePlumber 0.4 relinks a stream to the node named in its `target.object` entry of the default metadata.
+export const pwSetTarget = (streamId: number, nodeName: string): Promise<Result> =>
+  run(["pw-metadata", String(streamId), "target.object", nodeName, "Spa:String"])
+
 const BEEP_RATE = 48000
 const BEEP_MS = 200
 const BEEP_HZ = 1000

@@ -8,19 +8,24 @@ const SIGTERM = 15
 const MAX_BACKOFF_MS = 30000
 const STABLE_AFTER_MS = 10000
 const STOP_GRACE_MS = 2000
+// Typing a new bus name sends many renames: only the last one, this long after it, restarts the loopback.
+const RELABEL_DEBOUNCE_MS = 300
 
 export const SYSTEM_KEY = "system"
 
 export type LoopbackSpec = {
   key: string
-  // Same string = same audio behaviour. A change restarts only this loopback.
+  // Same string = same audio behaviour. A change restarts only this loopback, at once.
   fingerprint: string
+  // The node.description other apps see. A change restarts only this loopback too, after RELABEL_DEBOUNCE_MS.
+  label: string
   argv: string[]
 }
 
 export const systemLoopback = (): LoopbackSpec => ({
   key: SYSTEM_KEY,
   fingerprint: SYSTEM_KEY,
+  label: "sid-mixer",
   argv: [
     "pw-loopback",
     "--name",
@@ -44,8 +49,8 @@ export const busLoopback = (bus: Bus): LoopbackSpec => {
   const delay = bus.kind === "hardware" && bus.delayMs > 0 ? ["--delay", String(bus.delayMs / 1000)] : []
   return {
     key: bus.id,
-    // The alias only feeds node.description: renaming must not interrupt the audio.
     fingerprint: JSON.stringify([bus.kind, bus.devicePwName, bus.delayMs]),
+    label,
     argv: ["pw-loopback", "--name", name, ...delay, "--capture-props", capture, "--playback-props", playback],
   }
 }
@@ -57,6 +62,9 @@ type Entry = {
   failures: number
   timer: number
   restarting: boolean
+  // The label the running process was started with, and the timer that will restart it for a newer one.
+  startedLabel: string
+  relabel: number
 }
 
 const nowMs = (): number => Math.floor(GLib.get_monotonic_time() / 1000)
@@ -92,12 +100,27 @@ export class Loopbacks {
   ensure(spec: LoopbackSpec): void {
     const entry = this.entries.get(spec.key)
     if (entry === undefined) {
-      const created: Entry = { spec, proc: null, startedAt: 0, failures: 0, timer: 0, restarting: false }
+      const created: Entry = {
+        spec,
+        proc: null,
+        startedAt: 0,
+        failures: 0,
+        timer: 0,
+        restarting: false,
+        startedLabel: spec.label,
+        relabel: 0,
+      }
       this.entries.set(spec.key, created)
       this.spawn(created)
-    } else if (entry.spec.fingerprint !== spec.fingerprint) {
-      entry.spec = spec
+      return
+    }
+    const previous = entry.spec
+    entry.spec = spec
+    if (previous.fingerprint !== spec.fingerprint) {
+      this.clearRelabel(entry)
       this.restart(spec.key)
+    } else if (previous.label !== spec.label) {
+      this.armRelabel(entry)
     }
   }
 
@@ -122,6 +145,7 @@ export class Loopbacks {
     }
     this.entries.delete(key)
     this.clearTimer(entry)
+    this.clearRelabel(entry)
     entry.proc?.send_signal(SIGTERM)
   }
 
@@ -158,6 +182,24 @@ export class Loopbacks {
     })
   }
 
+  private armRelabel(entry: Entry): void {
+    this.clearRelabel(entry)
+    entry.relabel = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RELABEL_DEBOUNCE_MS, () => {
+      entry.relabel = 0
+      if (this.entries.get(entry.spec.key) === entry && entry.spec.label !== entry.startedLabel) {
+        this.restart(entry.spec.key)
+      }
+      return GLib.SOURCE_REMOVE
+    })
+  }
+
+  private clearRelabel(entry: Entry): void {
+    if (entry.relabel !== 0) {
+      GLib.source_remove(entry.relabel)
+      entry.relabel = 0
+    }
+  }
+
   private clearTimer(entry: Entry): void {
     if (entry.timer !== 0) {
       GLib.source_remove(entry.timer)
@@ -172,6 +214,7 @@ export class Loopbacks {
       return
     }
     entry.startedAt = nowMs()
+    entry.startedLabel = entry.spec.label
     let proc: Gio.Subprocess
     try {
       proc = Gio.Subprocess.new(entry.spec.argv, Gio.SubprocessFlags.NONE)
