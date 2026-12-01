@@ -2,21 +2,76 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { percentToPosition, positionToPercent } from "../../src/core/format.js"
 import type { State } from "../../src/core/types.js"
-import { buildPopoverModel, formatStats, panelState } from "../../src/extension/viewModel.js"
+import { formatPercent, percentToPosition, positionToPercent } from "../../src/extension/format.js"
+import {
+  buildPopoverModel,
+  faderGeometry,
+  faderPositionAt,
+  formatStats,
+  panelState,
+  steppedVolume,
+  volumeSendDelay,
+} from "../../src/extension/viewModel.js"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const fixture = (name: string): State =>
   JSON.parse(readFileSync(`${root}tests/fixtures/state-${name}.json`, "utf8")) as State
 
-test("fader positions map to integer volume percentages across the full range", () => {
-  assert.equal(percentToPosition(0), 0)
-  assert.equal(percentToPosition(150), 1)
-  assert.equal(positionToPercent(0.4039), 61)
-  for (const percent of [0, 60, 100, 150]) {
-    assert.equal(positionToPercent(percentToPosition(percent)), percent)
+test("fader drag maps the thumb travel to integer percentages", () => {
+  assert.equal(percentToPosition(100), 2 / 3)
+  assert.equal(formatPercent(60), "60%")
+  assert.equal(faderPositionAt(-10, 252), 0)
+  assert.equal(faderPositionAt(250, 252), 1)
+  assert.equal(faderPositionAt(5, 12), 0)
+  for (let percent = 0; percent <= 150; percent++) {
+    const x = 6 + (240 * percent) / 150
+    assert.equal(positionToPercent(faderPositionAt(x, 252)), percent)
   }
+  assert.equal(positionToPercent(faderPositionAt(103, 252)), 61)
+})
+
+test("fader wheel and key steps clamp to the percentage range", () => {
+  assert.equal(steppedVolume(99, 1, "arrow"), 100)
+  assert.equal(steppedVolume(100, -1, "arrow"), 99)
+  assert.equal(steppedVolume(100, 1, "scroll"), 101)
+  assert.equal(steppedVolume(100, -1, "scroll"), 99)
+  assert.equal(steppedVolume(98, 1, "shift-scroll"), 103)
+  assert.equal(steppedVolume(100, -1, "shift-scroll"), 95)
+  assert.equal(steppedVolume(95, 1, "page"), 105)
+  assert.equal(steppedVolume(100, -1, "page"), 90)
+  assert.equal(steppedVolume(149, 1, "page"), 150)
+  assert.equal(steppedVolume(3, -1, "shift-scroll"), 0)
+})
+
+test("drag writes can start immediately and then wait until 50 ms after the last send", () => {
+  assert.equal(volumeSendDelay(100, -Infinity), 0)
+  assert.equal(volumeSendDelay(100, 100), 50)
+  assert.equal(volumeSendDelay(149.2, 100), 1)
+  assert.equal(volumeSendDelay(150, 100), 0)
+  assert.equal(volumeSendDelay(200, 100), 0)
+})
+
+test("fader geometry keeps the thumb inside the track and splits fill at 100 percent", () => {
+  const geometry = (percent: number) => faderGeometry(252, 20, percentToPosition(percent))
+  assert.deepEqual(geometry(0), {
+    thumbX: 0,
+    thumbY: 2,
+    trackY: 8,
+    notchX: 166,
+    notchY: 7,
+    normalWidth: 0,
+    warnX: 166,
+    warnWidth: 0,
+  })
+  assert.equal(geometry(60).normalWidth, 102)
+  assert.equal(geometry(60).warnWidth, 0)
+  assert.equal(geometry(100).normalWidth, 166)
+  assert.equal(geometry(100).warnWidth, 0)
+  assert.equal(geometry(125).normalWidth, 166)
+  assert.equal(geometry(125).warnWidth, 40)
+  assert.equal(geometry(150).thumbX, 240)
+  assert.equal(geometry(150).warnWidth, 80)
 })
 
 test("popover model: system row first, then pinned sources, then pinned buses", () => {

@@ -1,4 +1,5 @@
 import type { RouteState, State, StateBus, StateSource } from "../core/types.js"
+import { MAX_VOLUME_PERCENT, percentToPosition, positionToPercent } from "./format.js"
 
 // Pure helpers shared by the popover widgets: State in, plain view data out (no gi:// imports).
 
@@ -67,6 +68,49 @@ export type PanelState = "normal" | "micmuted" | "error"
 
 // Meter fill (0..1): the accent/warn border of the Doop Meter sits at 78 %, clip at 94 %, 0 dBFS = 94 %.
 export const levelToFrac = (db: number): number => Math.min(1, Math.max(0, 0.94 + db * (0.16 / 6)))
+
+export const FADER_THUMB_WIDTH = 12
+export const FADER_THUMB_HEIGHT = 16
+export const FADER_TRACK_HEIGHT = 4
+export const FADER_NOTCH_HEIGHT = 6
+export const VOLUME_HOLD_MS = 300
+
+const SEND_INTERVAL_MS = 50
+const NORMAL_VOLUME_POSITION = percentToPosition(100)
+const STEPS = { arrow: 1, scroll: 1, "shift-scroll": 5, page: 10 } as const
+
+const clampPercent = (percent: number): number => Math.max(0, Math.min(MAX_VOLUME_PERCENT, percent))
+
+export const steppedVolume = (percent: number, direction: -1 | 1, input: keyof typeof STEPS): number =>
+  clampPercent(percent + direction * STEPS[input])
+
+const thumbTravel = (width: number): number => Math.max(0, width - FADER_THUMB_WIDTH)
+
+export const faderPositionAt = (x: number, width: number): number => {
+  const travel = thumbTravel(width)
+  const position = travel > 0 ? (x - FADER_THUMB_WIDTH / 2) / travel : 0
+  return percentToPosition(clampPercent(positionToPercent(position)))
+}
+
+export const faderGeometry = (width: number, height: number, position: number) => {
+  const travel = thumbTravel(width)
+  const inset = FADER_THUMB_WIDTH / 2
+  const centre = inset + travel * position
+  const boundary = inset + travel * NORMAL_VOLUME_POSITION
+  return {
+    thumbX: centre - inset,
+    thumbY: (height - FADER_THUMB_HEIGHT) / 2,
+    trackY: (height - FADER_TRACK_HEIGHT) / 2,
+    notchX: Math.round(boundary - 0.5),
+    notchY: (height - FADER_NOTCH_HEIGHT) / 2,
+    normalWidth: position > 0 ? Math.min(centre, boundary) : 0,
+    warnX: boundary,
+    warnWidth: Math.max(0, centre - boundary),
+  }
+}
+
+export const volumeSendDelay = (now: number, lastSentAt: number): number =>
+  Math.max(0, Math.ceil(lastSentAt + SEND_INTERVAL_MS - now))
 
 const routedBuses = (source: StateSource, buses: StateBus[]): StateBus[] =>
   buses.filter((bus) => source.routes[bus.id] === "on")
