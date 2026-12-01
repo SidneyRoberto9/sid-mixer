@@ -1,0 +1,37 @@
+{
+  "source": "src/tokens.json",
+  "tool": "doop: canvas VMfOKaN7Bp (sid-mixer · Mixer de áudio GNOME)",
+  "naming": "token names as in src/tokens.json; Doop uses the same names with a -- prefix",
+  "synced": "2026-12-01",
+  "tokens": {
+    "color-ground": "#0F1011",
+    "color-surface": "#16171A",
+    "color-surface-2": "#1F2125",
+    "color-line": "#2B2E33",
+    "color-line-hover": "#41454C",
+    "color-ink": "#E8E9EB",
+    "color-ink-dim": "#A2A6AD",
+    "color-ink-faint": "#6C7179",
+    "color-accent": "#A970FF",
+    "color-accent-hover": "#BC8FFF",
+    "color-accent-soft": "#2A2142",
+    "color-on-accent": "#0F1011",
+    "color-ok": "#5FC98A",
+    "color-warn": "#E6D05C",
+    "color-danger": "#EE6A5F",
+    "color-scrim": "rgba(10,10,12,0.75)",
+    "color-shell": "#000000",
+    "color-desktop": "#1A1B1E",
+    "radius-control": "6px",
+    "radius-card": "12px",
+    "radius-track": "3px",
+    "font-weight-strong": "600"
+  },
+  "components": {
+    "StripScroll": "drawn",
+    "RouteToggle": "drawn",
+    "Meter": "drawn",
+    "Fader": "drawn",
+    "Strip": "drawn"
+  }
+}

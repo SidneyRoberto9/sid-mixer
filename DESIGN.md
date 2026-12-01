@@ -21,19 +21,21 @@ Never like: hardware skeuomorphism (brushed metal, gloss, 3D knobs), a different
 the dense fixed panel of Voicemeeter.
 
 ## Brand
-Colours, type and radii come from the Doop canvas "Monitor Claude · Portal Wi-Fi da T-Display S3" (`OzpoiaoMas`),
-applied with the 60-30-10 rule:
-- 60% ground: `#0E0A16` (ground) and `#171126` (surface).
-- 30% structure: `#22193A` (surface-2), `#3A2C58` (lines), `#9D8CC4` (secondary text), `#E9DEFF` (ink).
-- 10% accent: `#A970FF`, only on active state: an active route, the focused control, signal level.
-- Status: `#7EE0B5` ok / signal present, `#FF6B8A` clip / danger.
-- Font: JetBrains Mono for everything. Radius 2px. Spacing scale 4/8/12/16/24/32.
+Design system source: `src/tokens.json` (generates the GTK `@define-color` lines and fills the extension
+stylesheet); the Doop canvas `VMfOKaN7Bp` guide mirrors it. 60-30-10 rule:
+- 60% ground: `#0F1011` (ground) and `#16171A` (surface), a neutral graphite ramp.
+- 30% structure: `#1F2125` (surface-2), `#2B2E33` (lines), `#A2A6AD` (secondary text), `#E8E9EB` (ink).
+- 10% accent: `#A970FF`, only on active state: an active route (lit key: `#2A2142` fill, accent border and text),
+  the primary action, selection, focus.
+- Level meter: `#5FC98A` ok up to -6 dB, `#E6D05C` warn from -6 to 0, `#EE6A5F` clip / danger.
+- Font: JetBrains Mono for everything, weights 400 and 600. Radius 6px controls, 12px strips/cards/menus/dialogs,
+  3px meter and fader tracks. Spacing scale 4/8/12/16/24/32.
 No logo yet.
 
 ## References
 - Voicemeeter Banana — take: the idea of routing a source to buses (A/B buttons); avoid: its fixed layout,
   skeuomorphic look, mixed section colours and small text.
-- Doop canvas `OzpoiaoMas` — take: palette, mono type, 2px radius, flat surfaces; avoid: nothing noted.
+- Doop canvas `OzpoiaoMas` — take: mono type, flat surfaces; avoid: its purple-tinted surfaces and text (replaced by graphite on 2026-12-01).
 
 ## Constraints
 - Two surfaces: GNOME top-bar popover (about 400px wide, follows GNOME Shell popover conventions) and a
@@ -82,6 +84,10 @@ No logo yet.
 - 2026-12-01 — "principal" badge (new Doop component Badge, accent-soft background, accent text, 2px radius): on a mic strip it takes the place of the "mic" tag, because 112 px of content hold the icon and one pill, not icon + "principal" + "mic"; the strip does not grow and the faders stay aligned. On bus rows and popover rows it sits right after the name.
 - 2026-12-01 — dB readouts show the sign: `+6.0 dB`, `0.0 dB`, `-0.5 dB`, `-∞ dB`, from one formatter in `src/core/format.ts` shared by the window and the popover (the extension directory is isolated, so the build copies the compiled file into it).
 - 2026-12-01 — Strip name block has a fixed height (two lines, then the detail line, 4 px apart): with a 1-line or a 2-line name the detail, fader, dB, controls and routes line up across strips. Rhythm follows the Doop Strip: 12 px between header, name block, fader, controls and routes. The fader thumb travels from half a thumb in to half a thumb short of the end, so it stays inside the meter at +6 dB and at -∞ (it used to poke 6 px out); the Doop Fader component was changed the same way.
+- 2026-12-01 — Unslop pass (Doop): surfaces and text went from purple-tinted to neutral graphite, so the accent `#A970FF` is the only purple and reads as "on"; the person rejected an amber accent and kept this purple. Active route is a lit key (accent-soft fill, accent border and text) instead of a solid block, since 30+ solid routes shouted. Level meter is green/yellow/red, each colour with a meaning. Strong weight 600.
+- 2026-12-01 — Rounder corners as the default (person's request): 6px controls, 12px strips/cards/menus/dialogs, 3px tracks.
+- 2026-12-01 — StripScroll: the window's horizontal scrollbar sits 12px under the strips (not at the window's bottom edge), 6px track that grows to 8px on hover, with "N faixas" hidden on the left and "+N faixas" on the right.
+- 2026-12-01 — Exported to code: `src/tokens.json`, `src/app/style.base.css`, `src/extension/stylesheet.base.css`, the popover fader painting and the window's StripScroll.
 
 ## Open questions
 - Per-source EQ, pan or effects (noise suppression for the mic)? Out of scope until asked.
