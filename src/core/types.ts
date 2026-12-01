@@ -1,7 +1,6 @@
 export const BUS_NAME = "io.github.sidneyroberto9.SidMixer"
 export const OBJECT_PATH = "/io/github/sidneyroberto9/SidMixer"
 export const INTERFACE = BUS_NAME
-export const EXTENSION_UUID = "sid-mixer@sidneyroberto9.github.io"
 export const APP_ID = BUS_NAME
 export const NODE_PREFIX = "sid-mixer."
 // application.name of the level-meter streams the daemon opens; they must never count as an app using a device.
