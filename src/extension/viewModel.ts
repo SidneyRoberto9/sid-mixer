@@ -39,7 +39,8 @@ export type PopoverModel = {
   mode: "rows" | "fallback"
   header: string
   sections: Section[]
-  stats: { sources: number; playing: number }
+  // together: outputs Som do sistema plays on at once, counted only while the system row is on screen.
+  stats: { sources: number; playing: number; together: number }
 }
 
 export type PanelState = "normal" | "micmuted" | "error"
@@ -113,11 +114,14 @@ const busIcon = (bus: StateBus): IconName =>
 const toggles = (source: StateSource, buses: StateBus[]): ToggleModel[] =>
   buses.map((bus) => ({ busId: bus.id, state: source.routes[bus.id] ?? "off" }))
 
+// From this many outputs the system row lists them in a caption and the footer counts them.
+const CAPTION_FROM = 3
+
 const systemDetail = (on: StateBus[]): { detail: string; caption: string | null } => {
   if (on.length === 0) {
     return { detail: "sem saída", caption: null }
   }
-  if (on.length <= 2) {
+  if (on.length < CAPTION_FROM) {
     return { detail: `tocando em ${on.map((bus) => bus.id).join(" e ")}`, caption: null }
   }
 
@@ -216,10 +220,11 @@ const fallbackRows = (state: State): RowModel[] => {
   return rows
 }
 
-const statsOf = (state: State): PopoverModel["stats"] => {
+const statsOf = (state: State, together: number): PopoverModel["stats"] => {
   const shown = state.sources.filter((s) => !s.hidden)
 
   return {
+    together,
     sources: shown.length,
     playing: shown.filter((s) => s.connected && !s.muted && Object.values(s.routes).some((route) => route === "on"))
       .length,
@@ -237,7 +242,7 @@ export const buildPopoverModel = (state: State): PopoverModel => {
       mode: "fallback",
       header: "sid-mixer",
       sections: [{ label: null, rows: fallbackRows(state) }],
-      stats: statsOf(state),
+      stats: statsOf(state, 0),
     }
   }
 
@@ -251,12 +256,14 @@ export const buildPopoverModel = (state: State): PopoverModel => {
     mode: "rows",
     header: pinned > 4 ? `sid-mixer · ${pinned} fixados` : "sid-mixer",
     sections: sections.filter((section) => section.rows.length > 0),
-    stats: statsOf(state),
+    stats: statsOf(state, system ? routedBuses(system, buses).length : 0),
   }
 }
 
-export const formatStats = ({ sources, playing }: PopoverModel["stats"]): string =>
-  `${sources} ${sources === 1 ? "fonte" : "fontes"} · ${playing} tocando`
+export const formatStats = ({ sources, playing, together }: PopoverModel["stats"]): string =>
+  together >= CAPTION_FROM
+    ? `${together} saídas juntas`
+    : `${sources} ${sources === 1 ? "fonte" : "fontes"} · ${playing} tocando`
 
 export const panelState = (state: State | null): PanelState => {
   if (!state?.pipewire.connected) {

@@ -71,6 +71,28 @@ test("popover model: first run falls back to the default output and input rows",
   assert.equal(formatStats(model.stats), "3 fontes · 0 tocando")
 })
 
+test("popover footer says how many outputs play together once the system row lists them in a caption", () => {
+  assert.equal(formatStats(buildPopoverModel(fixture("system3")).stats), "3 saídas juntas")
+
+  const four = fixture("system3")
+  const system = four.sources.find((s) => s.kind === "system")
+  assert.ok(system)
+  system.routes.B1 = "on"
+  assert.equal(formatStats(buildPopoverModel(four).stats), "4 saídas juntas")
+
+  system.routes.A1 = "disabled"
+  system.routes.A2 = "off"
+  assert.equal(formatStats(buildPopoverModel(four).stats), "4 fontes · 4 tocando")
+})
+
+test("popover footer keeps the source count for one or two outputs and in the first-run fallback", () => {
+  assert.equal(formatStats(buildPopoverModel(fixture("default")).stats), "8 fontes · 6 tocando")
+  const firstRun = fixture("system3")
+  firstRun.firstRun = true
+  assert.equal(buildPopoverModel(firstRun).mode, "fallback")
+  assert.equal(formatStats(buildPopoverModel(firstRun).stats), "4 fontes · 4 tocando")
+})
+
 test("panel icon: error when the daemon or PipeWire is down, micmuted when the default mic bus is muted", () => {
   assert.equal(panelState(null), "error")
   assert.equal(panelState(fixture("pwdown")), "error")
