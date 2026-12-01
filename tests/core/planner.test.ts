@@ -1,0 +1,247 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { test } from "node:test"
+import { defaultConfig } from "../../src/core/config.js"
+import { planLinks, planReconcile, suggestDelays } from "../../src/core/planner.js"
+import { parseGraph } from "../../src/core/pwgraph.js"
+import type { Bus, Config } from "../../src/core/types.js"
+
+const fixture = new URL("../../../tests/fixtures/pwdump-sid.json", import.meta.url)
+const dump: object[] = JSON.parse(readFileSync(fixture, "utf8"))
+
+const EDIFIER = "bluez_output.00_11_22_33_44_55.1"
+const ANALOG = "alsa_output.pci-0000_04_00.6.analog-stereo"
+const SNOWBALL = "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-fallback"
+const INTERNAL_MIC = "alsa_input.pci-0000_04_00.6.analog-stereo"
+const CHROME = "app:Google Chrome"
+
+type Fake = { id: number; name: string; mediaClass: string; in?: string[]; out?: string[] }
+
+const portId = (nodeId: number, direction: "in" | "out", index: number): number =>
+  nodeId * 10 + (direction === "in" ? 0 : 5) + index
+
+const fakePort = (nodeId: number, direction: "in" | "out", index: number, channel: string) => ({
+  id: portId(nodeId, direction, index),
+  type: "PipeWire:Interface:Port",
+  info: {
+    direction: direction === "in" ? "input" : "output",
+    props: { "node.id": nodeId, "audio.channel": channel },
+  },
+})
+
+const fakeNode = (n: Fake): object[] => [
+  { id: n.id, type: "PipeWire:Interface:Node", info: { props: { "node.name": n.name, "media.class": n.mediaClass } } },
+  ...(n.in ?? []).map((channel, i) => fakePort(n.id, "in", i, channel)),
+  ...(n.out ?? []).map((channel, i) => fakePort(n.id, "out", i, channel)),
+]
+
+const fakeLink = (id: number, outPort: number, inPort: number) => ({
+  id,
+  type: "PipeWire:Interface:Link",
+  info: { "output-port-id": outPort, "input-port-id": inPort },
+})
+
+const STEREO = ["FL", "FR"]
+const SID_NODES: Fake[] = [
+  { id: 200, name: "sid-mixer.system", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 201, name: "sid-mixer.system.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  { id: 210, name: "sid-mixer.A1", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 211, name: "sid-mixer.A1.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  { id: 220, name: "sid-mixer.B2", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 221, name: "sid-mixer.B2.out", mediaClass: "Audio/Source", out: STEREO },
+  { id: 230, name: "sid-mixer.B3", mediaClass: "Audio/Sink", in: ["MONO"] },
+  { id: 250, name: "sid-mixer.A2", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 251, name: "sid-mixer.A2.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+]
+
+const graphWith = (nodes: Fake[], links: object[] = []) => parseGraph([...dump, ...nodes.flatMap(fakeNode), ...links])
+
+const hardware = (id: string, devicePwName: string): Bus => ({
+  id,
+  kind: "hardware",
+  alias: "",
+  devicePwName,
+  delayMs: 0,
+  volumeDb: 0,
+  muted: false,
+  pinned: true,
+})
+const virtual = (id: string): Bus => ({ ...hardware(id, ""), kind: "virtual", devicePwName: null })
+
+const BUSES = [hardware("A1", EDIFIER), hardware("A2", ANALOG), virtual("B2"), virtual("B3")]
+const cfgWith = (routes: Config["routes"], buses: Bus[] = BUSES): Config => ({ ...defaultConfig(), buses, routes })
+
+type Pair = [number, number]
+const sorted = (pairs: Pair[]): Pair[] => [...pairs].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+
+test("planLinks links a MONO source to both FL and FR of a stereo bus", () => {
+  const plan = planLinks(graphWith(SID_NODES), cfgWith({ [SNOWBALL]: { B2: true } }))
+  assert.deepEqual(sorted(plan.add), [
+    [62, portId(220, "in", 0)],
+    [62, portId(220, "in", 1)],
+  ])
+  assert.deepEqual(plan.remove, [])
+})
+
+test("planLinks links a stereo source to a MONO bus through FL and FR", () => {
+  const plan = planLinks(graphWith(SID_NODES), cfgWith({ [INTERNAL_MIC]: { B3: true } }))
+  assert.deepEqual(sorted(plan.add), [
+    [60, portId(230, "in", 0)],
+    [61, portId(230, "in", 0)],
+  ])
+})
+
+test("planLinks matches channels by name for the system source", () => {
+  const plan = planLinks(graphWith(SID_NODES), cfgWith({ system: { A1: true } }))
+  assert.deepEqual(sorted(plan.add), [
+    [portId(201, "out", 0), portId(210, "in", 0)],
+    [portId(201, "out", 1), portId(210, "in", 1)],
+  ])
+})
+
+test("planLinks falls back to port index when channel names do not match", () => {
+  const aux: Fake = { id: 240, name: "alsa_input.aux", mediaClass: "Audio/Source", out: ["AUX0", "AUX1"] }
+  const plan = planLinks(graphWith([...SID_NODES, aux]), cfgWith({ "alsa_input.aux": { A1: true } }))
+  assert.deepEqual(sorted(plan.add), [
+    [portId(240, "out", 0), portId(210, "in", 0)],
+    [portId(240, "out", 1), portId(210, "in", 1)],
+  ])
+})
+
+test("planLinks routes an app source from every stream of that app", () => {
+  const plan = planLinks(graphWith(SID_NODES), cfgWith({ [CHROME]: { A1: true } }))
+  assert.deepEqual(sorted(plan.add), [
+    [82, portId(210, "in", 0)],
+    [84, portId(210, "in", 1)],
+  ])
+})
+
+test("planLinks adds nothing for a route to a bus whose device is absent", () => {
+  const offline = hardware("A3", "bluez_output.AA_BB_CC_DD_EE_FF.1")
+  const nodes: Fake[] = [...SID_NODES, { id: 260, name: "sid-mixer.A3", mediaClass: "Audio/Sink", in: STEREO }]
+  const plan = planLinks(graphWith(nodes), cfgWith({ system: { A3: true } }, [...BUSES, offline]))
+  assert.deepEqual(plan.add, [])
+})
+
+test("planLinks does not re-add a link that already exists", () => {
+  const existing = fakeLink(900, portId(201, "out", 0), portId(210, "in", 0))
+  const plan = planLinks(graphWith(SID_NODES, [existing]), cfgWith({ system: { A1: true } }))
+  assert.deepEqual(plan.add, [[portId(201, "out", 1), portId(210, "in", 1)]])
+  assert.deepEqual(plan.remove, [])
+})
+
+const BUSY_LINKS = [
+  fakeLink(900, 82, portId(200, "in", 0)),
+  fakeLink(901, 62, portId(220, "in", 0)),
+  fakeLink(902, portId(211, "out", 0), 79),
+  fakeLink(903, 60, 56),
+]
+
+test("planLinks removes stale bus links and unlinks a routed app from the system sink", () => {
+  const graph = graphWith(SID_NODES, BUSY_LINKS)
+  const plan = planLinks(graph, cfgWith({ [CHROME]: { A1: true }, [SNOWBALL]: { B2: false } }))
+  assert.deepEqual([...plan.remove].sort(), [900, 901])
+})
+
+test("planLinks never removes a link that does not end in a sid-mixer sink", () => {
+  const graph = graphWith(SID_NODES, BUSY_LINKS)
+  const plan = planLinks(graph, cfgWith({ [CHROME]: { A1: true } }))
+  for (const untouched of [86, 83, 902, 903]) {
+    assert.ok(!plan.remove.includes(untouched), `link ${untouched} must stay`)
+  }
+})
+
+test("planLinks leaves an app with no routes on the system sink", () => {
+  const graph = graphWith(SID_NODES, BUSY_LINKS)
+  const plan = planLinks(graph, cfgWith({}))
+  assert.ok(!plan.remove.includes(900))
+})
+
+test("planReconcile lists every bus whose loopback does not exist yet", () => {
+  const plan = planReconcile(parseGraph(dump), cfgWith({}))
+  assert.deepEqual(plan, { createBuses: ["A1", "A2", "B2", "B3"], destroyNodes: [], restartBuses: [] })
+})
+
+test("planReconcile does not create a hardware bus while its device is absent", () => {
+  const offline = hardware("A3", "bluez_output.AA_BB_CC_DD_EE_FF.1")
+  const plan = planReconcile(parseGraph(dump), cfgWith({}, [offline]))
+  assert.deepEqual(plan.createBuses, [])
+})
+
+test("planReconcile destroys the higher id of duplicated sid-mixer nodes, once", () => {
+  const twin: Fake = { id: 300, name: "sid-mixer.A1", mediaClass: "Audio/Sink", in: STEREO }
+  const plan = planReconcile(graphWith([...SID_NODES, twin]), cfgWith({}))
+  assert.deepEqual(plan.destroyNodes, [300])
+  assert.deepEqual(plan.createBuses, [])
+})
+
+test("planReconcile destroys sid-mixer nodes that match no bus and keeps the system pair", () => {
+  const stale: Fake[] = [
+    { id: 310, name: "sid-mixer.A7", mediaClass: "Audio/Sink", in: STEREO },
+    { id: 311, name: "sid-mixer.A7.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  ]
+  const plan = planReconcile(graphWith([...SID_NODES, ...stale]), cfgWith({}))
+  assert.deepEqual(plan.destroyNodes, [310, 311])
+})
+
+const OUT_TO_EDIFIER = fakeLink(910, portId(211, "out", 0), 79)
+
+test("planReconcile restarts a bus whose loopback lost its device link and the device is back", () => {
+  const plan = planReconcile(graphWith(SID_NODES), cfgWith({}))
+  assert.deepEqual(plan.restartBuses, ["A1", "A2"])
+})
+
+test("planReconcile leaves a bus alone while its loopback is linked to the configured device", () => {
+  const withBoth = [OUT_TO_EDIFIER, fakeLink(911, portId(251, "out", 0), 56)]
+  const plan = planReconcile(graphWith(SID_NODES, withBoth), cfgWith({}))
+  assert.deepEqual(plan.restartBuses, [])
+})
+
+test("planReconcile restarts a bus whose device changed", () => {
+  const links = [OUT_TO_EDIFIER, fakeLink(911, portId(251, "out", 0), 56)]
+  const changed = [hardware("A1", ANALOG), hardware("A2", EDIFIER), virtual("B2"), virtual("B3")]
+  const plan = planReconcile(graphWith(SID_NODES, links), cfgWith({}, changed))
+  assert.deepEqual(plan.restartBuses, ["A1", "A2"])
+})
+
+test("planReconcile does not restart a bus while its device is still absent", () => {
+  const gone = hardware("A3", "bluez_output.AA_BB_CC_DD_EE_FF.1")
+  const nodes: Fake[] = [
+    { id: 320, name: "sid-mixer.A3", mediaClass: "Audio/Sink", in: STEREO },
+    { id: 321, name: "sid-mixer.A3.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  ]
+  const plan = planReconcile(graphWith(nodes), cfgWith({}, [gone]))
+  assert.deepEqual(plan.restartBuses, [])
+})
+
+test("suggestDelays puts the slowest bus at 0 and delays the faster ones", () => {
+  const buses = [
+    { id: "A1", kind: "hardware", connected: true, latencyMs: 12 },
+    { id: "A3", kind: "hardware", connected: true, latencyMs: 232 },
+    { id: "A2", kind: "hardware", connected: true, latencyMs: null },
+  ] as const
+  assert.deepEqual(suggestDelays([...buses]), { A1: 220, A3: 0, A2: null })
+})
+
+test("suggestDelays gives a single bus 0", () => {
+  assert.deepEqual(suggestDelays([{ id: "A1", kind: "hardware", connected: true, latencyMs: 171.3 }]), { A1: 0 })
+})
+
+test("suggestDelays uses the real EDIFIER and analog latencies", () => {
+  const graph = parseGraph(dump)
+  const edifier = graph.nodes.get(71)?.latencyMs
+  const analog = graph.nodes.get(54)?.latencyMs
+  assert.equal(edifier, 171.3)
+  assert.equal(analog, 21.3)
+  const hw = (id: string, latencyMs: number | null) => ({ id, kind: "hardware" as const, connected: true, latencyMs })
+  assert.deepEqual(suggestDelays([hw("A1", edifier ?? null), hw("A2", analog ?? null)]), { A1: 0, A2: 150 })
+})
+
+test("suggestDelays skips virtual buses and gives a disconnected bus null", () => {
+  const plan = suggestDelays([
+    { id: "A1", kind: "hardware", connected: true, latencyMs: 100 },
+    { id: "A2", kind: "hardware", connected: false, latencyMs: 400 },
+    { id: "B1", kind: "virtual", connected: true, latencyMs: null },
+  ])
+  assert.deepEqual(plan, { A1: 0, A2: null })
+})
