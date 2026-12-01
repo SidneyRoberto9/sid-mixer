@@ -1,0 +1,2 @@
+/* Layout rules for the GTK window. Colours come from the generated @define-color lines. */
+window { background-color: @ground; color: @ink; }
