@@ -45,7 +45,7 @@ import {
   type State,
 } from "../core/types.js"
 import { isAutostartEnabled, setAutostart } from "./autostart.js"
-import { delay } from "./exec.js"
+import { delay, type Result } from "./exec.js"
 import { LevelMeter, type LevelTarget } from "./levels.js"
 import { busLoopback, Loopbacks, SYSTEM_KEY, systemLoopback } from "./loopbacks.js"
 import {
@@ -712,7 +712,7 @@ export class Mixer {
         if (current !== null) {
           this.store.set(setPref(this.cfg, "previousSink", current))
         }
-        await wpctlSetDefault(system.id)
+        await this.switchDefault(system.id)
       }
     }
     const micOut = defaultMicNode(graph, cfg)
@@ -723,16 +723,23 @@ export class Mixer {
         if (current !== null) {
           this.store.set(setPref(this.cfg, "previousSource", current))
         }
-        await wpctlSetDefault(micOut.id)
+        await this.switchDefault(micOut.id)
       }
     }
   }
 
   private async setDefault(node: Node): Promise<void> {
     this.assertLive()
-    if (!(await wpctlSetDefault(node.id)).ok) {
+    if (!(await this.switchDefault(node.id)).ok) {
       throw new Error(DEFAULT_FAILED)
     }
+  }
+
+  // wpctl binds the default metadata, which can hide the change it makes from the monitor: look again right away.
+  private async switchDefault(nodeId: number): Promise<Result> {
+    const result = await wpctlSetDefault(nodeId)
+    await this.monitor.resyncMetadata()
+    return result
   }
 
   // Restore decisions use the last graph PipeWire reported: once pw-dump is gone (the whole service is being

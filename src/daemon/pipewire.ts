@@ -1,21 +1,15 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
+import { applyBatch, type RawObject, syncMetadata } from "../core/pwview.js"
 import { dbToLinear, spaJsonString } from "../core/spa.js"
 import { BEEP_APP_NAME } from "../core/types.js"
 import { type Result, run } from "./exec.js"
 
 const DEBOUNCE_MS = 50
 const RETRY_MS = 5000
+// How long a default the monitor never heard about can stay wrong: see syncMetadata.
+const METADATA_SYNC_MS = 2000
 const CORE = "PipeWire:Interface:Core"
-
-type RawEntry = { subject?: number; key?: string; value?: unknown }
-type RawObject = { id: number; type?: string; info?: { version?: unknown } | null; metadata?: RawEntry[] }
-
-// A Metadata update lists only the keys that changed; a null value removes the key.
-const mergeMetadata = (old: RawEntry[], update: RawEntry[]): RawEntry[] => [
-  ...old.filter((entry) => !update.some((u) => u.subject === entry.subject && u.key === entry.key)),
-  ...update.filter((entry) => entry.value !== null && entry.value !== undefined),
-]
 
 export type PwSnapshot = { objects: object[]; version: string | null }
 
@@ -33,6 +27,9 @@ export class PwMonitor {
   private proc: Gio.Subprocess | null = null
   private debounce = 0
   private retry = 0
+  private poll = 0
+  private syncing: Promise<void> | null = null
+  private metadataBatches = 0
   private stopped = false
   private ready = false
 
@@ -40,11 +37,21 @@ export class PwMonitor {
 
   start(): void {
     this.stopped = false
+    this.poll = GLib.timeout_add(GLib.PRIORITY_DEFAULT, METADATA_SYNC_MS, () => {
+      if (this.syncing === null) {
+        void this.resyncMetadata()
+      }
+      return GLib.SOURCE_CONTINUE
+    })
     this.spawn()
   }
 
   stop(): void {
     this.stopped = true
+    if (this.poll !== 0) {
+      GLib.source_remove(this.poll)
+      this.poll = 0
+    }
     this.cancel()
     this.proc?.force_exit()
     this.proc = null
@@ -118,25 +125,58 @@ export class PwMonitor {
       }
       this.ready = true
     }
-    for (const object of batch) {
-      if (object.info === null) {
-        this.objects.delete(object.id)
-      } else {
-        const known = this.objects.get(object.id)?.metadata
-        const metadata =
-          known !== undefined && object.metadata !== undefined ? mergeMetadata(known, object.metadata) : object.metadata
-        this.objects.set(object.id, metadata === undefined ? object : { ...object, metadata })
-      }
+    if (batch.some((object) => object.metadata !== undefined)) {
+      this.metadataBatches++
     }
+    applyBatch(this.objects, batch)
+    this.schedule()
+  }
+
+  private schedule(): void {
     if (this.debounce === 0) {
       this.debounce = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DEBOUNCE_MS, () => {
         this.debounce = 0
-        const objects = [...this.objects.values()]
-        const core = objects.find((o) => o.type === CORE)
-        const version = typeof core?.info?.version === "string" ? core.info.version : null
-        this.events.onSnapshot({ objects, version })
+        this.events.onSnapshot(this.snapshot())
         return GLib.SOURCE_REMOVE
       })
+    }
+  }
+
+  private snapshot(): PwSnapshot {
+    const objects = [...this.objects.values()]
+    const core = objects.find((o) => o.type === CORE)
+    const version = typeof core?.info?.version === "string" ? core.info.version : null
+    return { objects, version }
+  }
+
+  // The monitor can miss a metadata change for good (see syncMetadata): ask PipeWire again with a one-shot pw-dump.
+  // Reads run one after the other, so a caller never gets a read that started before it asked.
+  resyncMetadata(): Promise<void> {
+    const read = (this.syncing ?? Promise.resolve()).then(() => this.readMetadata())
+    this.syncing = read
+    return read.finally(() => {
+      if (this.syncing === read) {
+        this.syncing = null
+      }
+    })
+  }
+
+  private async readMetadata(): Promise<void> {
+    if (!this.ready) {
+      return
+    }
+    const heard = this.metadataBatches
+    const result = await run(["pw-dump", "Metadata"])
+    // A metadata batch that came in meanwhile is newer than this read: the next one compares again.
+    if (!result.ok || !this.ready || this.metadataBatches !== heard || result.out.trim() === "") {
+      return
+    }
+    try {
+      if (syncMetadata(this.objects, JSON.parse(result.out) as RawObject[])) {
+        this.schedule()
+      }
+    } catch (error) {
+      console.log(`sid-mixerd: unreadable pw-dump metadata: ${error}`)
     }
   }
 
