@@ -12,8 +12,7 @@ Main job: send any source to any bus in one click, and see at a glance what is g
 
 ## Audience and voice
 One technical user (the owner) on their own desktop: streaming, calls, music. Brazilian Portuguese labels,
-short and direct; technical terms kept as they are (bus, dB, mute, PipeWire). Levels in dB (-12 dB), percentages
-only where GNOME uses them.
+short and direct; technical terms kept as they are (bus, dB, mute, PipeWire). Level meters use dBFS. Volume controls use GNOME percentages.
 
 ## Mood
 Words: dark, precise, terminal-like (assumed, from the reference canvas).
@@ -88,6 +87,7 @@ No logo yet.
 - 2026-12-01 — Rounder corners as the default (person's request): 6px controls, 12px strips/cards/menus/dialogs, 3px tracks.
 - 2026-12-01 — StripScroll: the window's horizontal scrollbar sits 12px under the strips (not at the window's bottom edge), 6px track that grows to 8px on hover, with "N faixas" hidden on the left and "+N faixas" on the right.
 - 2026-12-01 — Exported to code: `src/tokens.json`, `src/app/style.base.css`, `src/extension/stylesheet.base.css`, the popover fader painting and the window's StripScroll.
+- 2026-12-01 — Volume uses GNOME's integer percent scale from 0% to 150%. A hardware bus controls the device sink's own volume and mute. Its loopback sink stays at 100% and unmuted. External changes to the device are adopted into state and saved config.
 
 ## Open questions
 - Per-source EQ, pan or effects (noise suppression for the mic)? Out of scope until asked.
