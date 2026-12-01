@@ -7,7 +7,7 @@ import { IconButton } from "./iconButton.js"
 import { InlineError } from "./inlineError.js"
 import { RouteToggle } from "./routeToggle.js"
 import type { TooltipService } from "./tooltip.js"
-import { clipped, hbox, setClass, spacer, vbox, wrapped } from "./ui.js"
+import { accessibleLabel, accessiblePressed, clipped, hbox, setClass, spacer, vbox, wrapped } from "./ui.js"
 
 export type StripHandlers = {
   setRoute: (sourceId: string, busId: string, on: boolean) => Promise<void>
@@ -86,7 +86,9 @@ export class StripWidget {
       label: `Volume de ${source.name}`,
       onChange: (percent) => handlers.setVolume(this.source.id, percent),
     })
-    this.mute = new IconButton("volume", "Silenciar", () => handlers.setMute(this.source.id, !this.source.muted))
+    this.mute = new IconButton("volume", `Silenciar ${source.name}`, () =>
+      handlers.setMute(this.source.id, !this.source.muted)
+    )
     this.more = new IconButton("more", "Mais opções", () => handlers.openMenu(this.more.root, this.source))
 
     const header = hbox(["strip-header"])
@@ -144,6 +146,8 @@ export class StripWidget {
     this.fader.setDisabled(!source.connected)
     this.mute.setTone(source.muted ? "mute" : "neutral")
     this.mute.setIcon(source.muted ? "mute" : "volume")
+    accessibleLabel(this.mute.root, `Silenciar ${source.name}`)
+    accessiblePressed(this.mute.root, source.muted)
     this.root.update_property([Gtk.AccessibleProperty.LABEL], [source.name])
     setClass(this.root, "muted", source.muted)
     setClass(this.root, "disconnected", !source.connected)
