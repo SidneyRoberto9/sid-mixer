@@ -26,6 +26,7 @@ export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 export XDG_CONFIG_HOME=${SMOKE_CONFIG:-/tmp/sid-mixer-test-config} # throw-away: removed before and after the run
 LOG=/tmp/sid-mixer-smoke-daemon.log
 DPID=""
+DGROUP="" # the daemon's process group (it is its own leader); cleanup signals this group only
 FPID=""
 EXTRA=""
 
@@ -91,7 +92,25 @@ first_port() { # first_port <node.name> <input|output>
     | [.[]|select(.type=="PipeWire:Interface:Port")|select(.info.props["node.id"]==$id and .info.direction==$d)][0].id'
 }
 tap_links_ge() { [ "$(tap_links "$1")" -ge "$2" ]; }
-loop_pid() { pgrep -f -- "pw-loopback --name $1( |\$)" | head -n 1; }
+# The pw-loopback processes of THIS PipeWire. With PIPEWIRE_RUNTIME_DIR set (a private PipeWire next to a running real
+# sid-mixerd) only the ones started with it count, so the real daemon's loopbacks never confuse a step.
+loopback_pids() {
+  local pid
+  for pid in $(pgrep -f -- 'pw-loopback --name sid-mixer\.' || true); do
+    if [ -z "${PIPEWIRE_RUNTIME_DIR:-}" ] || tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep -qxF -- "PIPEWIRE_RUNTIME_DIR=$PIPEWIRE_RUNTIME_DIR"; then
+      echo "$pid"
+    fi
+  done
+}
+loop_pid() {
+  local pid
+  for pid in $(loopback_pids); do
+    if tr '\0' ' ' <"/proc/$pid/cmdline" | grep -qE -- "--name $1( |\$)"; then
+      echo "$pid"
+      return
+    fi
+  done
+}
 float_between() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN{exit !(v>lo && v<hi)}'; }
 
 eq() { [ "$1" = "$2" ]; }
@@ -108,6 +127,7 @@ start_daemon() {
   : >"$LOG"
   setsid gjs -m "$DAEMON" >>"$LOG" 2>&1 & # own process group: stop_daemon_group signals it with all its children
   DPID=$!
+  DGROUP=$DPID
   eq "$(ps -o pgid= -p "$DPID" | tr -d ' ')" "$DPID" || fail "the daemon is not its own process group leader"
   wait_until 15 "daemon owns $BUS and PipeWire is connected" state_is '.pipewire.connected' true
 }
@@ -152,7 +172,9 @@ cleanup() {
   [ -n "$EXTRA" ] && kill "$EXTRA" 2>/dev/null
   [ -n "$FPID" ] && kill "$FPID" 2>/dev/null
   pkill -f -- 'levels-probe.js' 2>/dev/null
-  pkill -f -- 'pw-loopback --name sid-mixer\.' 2>/dev/null
+  # Whatever the daemon left behind (its loopbacks, pw-dump) is in its own process group. Never pkill by name: that
+  # would also hit another sid-mixerd running in the same PipeWire.
+  [ -n "$DGROUP" ] && kill -TERM -- "-$DGROUP" 2>/dev/null
   sleep 0.5
   restore_defaults
   rm -rf "$XDG_CONFIG_HOME"
@@ -384,6 +406,31 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   fi
   gcall SetDefaultMic B1 >/dev/null
   wait_until 10 "sid-mixer.B1.out is the default source" default_is source sid-mixer.B1.out
+  eq "$(sj '.defaultMic')" B1 || fail "defaultMic is $(sj '.defaultMic'), not B1"
+  eq "$(sj '.buses[]|select(.id=="B1").isDefaultMic')" true || fail "bus B1 not flagged as the main mic"
+
+  step "a physical microphone can be the main microphone; ids that cannot be one come back in pt-BR"
+  not_a_mic='Só microfone ou barramento virtual pode ser o microfone principal'
+  for bad in A1 system; do
+    msg=$(gcall SetDefaultMic "$(str "$bad")" 2>&1 || true)
+    grep -qF "$not_a_mic" <<<"$msg" || fail "SetDefaultMic $bad error text: $msg"
+  done
+  for bad in nope app:nobody; do
+    msg=$(gcall SetDefaultMic "$(str "$bad")" 2>&1 || true)
+    grep -qF 'Fonte inexistente' <<<"$msg" || fail "SetDefaultMic $bad error text: $msg"
+  done
+  msg=$(gcall SetDefaultMic B7 2>&1 || true)
+  grep -qF 'Barramento inexistente' <<<"$msg" || fail "SetDefaultMic B7 error text: $msg"
+  default_is source sid-mixer.B1.out || fail "a refused SetDefaultMic changed the default source"
+  MAIN=sid-mixer.B1.out
+  if [ -n "$MIC" ]; then
+    gcall SetDefaultMic "$(str "$MIC")" >/dev/null
+    wait_until 10 "the physical mic is the default source" default_is source "$MIC"
+    eq "$(sj '.defaultMic')" "$MIC" || fail "defaultMic is $(sj '.defaultMic'), not the physical mic"
+    eq "$(sj ".sources[]|select(.id==\"$MIC\").isDefaultMic")" true || fail "source $MIC not flagged as the main mic"
+    eq "$(sj '.buses[]|select(.id=="B1").isDefaultMic')" false || fail "bus B1 is still flagged as the main mic"
+    MAIN=$MIC # the group SIGTERM below must hand ORIG_source back from a physical mic too
+  fi
 
   step "an app that loses its last route goes back to Som do sistema, from planLinks alone"
   gst-launch-1.0 -q audiotestsrc wave=silence is-live=true ! audioconvert ! \
@@ -439,10 +486,15 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   start_daemon
   wait_until 20 "default sink asserted again" default_is sink sid-mixer.system
   eq "$(sj '.gnomeOutputPwName')" "$ORIG_sink" || fail "gnomeOutputPwName lost while sid-mixer is the default: $(sj '.gnomeOutputPwName')"
-  wait_until 20 "default source asserted again" default_is source sid-mixer.B1.out
+  wait_until 20 "default source asserted again" default_is source "$MAIN"
+  WANT_MIC=$MIC
+  [ "$MAIN" = sid-mixer.B1.out ] && WANT_MIC=B1
+  eq "$(sj '.defaultMic')" "$WANT_MIC" || fail "defaultMic is $(sj '.defaultMic') after the restart, not $WANT_MIC"
+  gcall SetDefaultMic B1 >/dev/null
+  wait_until 10 "sid-mixer.B1.out is the default source again" default_is source sid-mixer.B1.out
   gcall RemoveBus B1 >/dev/null
   wait_until 10 "default source back to the previous mic" default_is source "$ORIG_source"
-  eq "$(sj '.defaultMicBus')" null || fail "defaultMicBus kept"
+  eq "$(sj '.defaultMic')" null || fail "defaultMic kept after removing its bus"
   gcall RemoveBus A1 >/dev/null
   eq "$(default_of sink)" sid-mixer.system || fail "output changed while a hardware bus remains"
   gcall RemoveBus "$FR" >/dev/null
@@ -500,7 +552,7 @@ kill -KILL "$DPID"
 wait "$DPID" 2>/dev/null || true
 DPID=""
 sleep 1
-echo "orphaned loopbacks after SIGKILL: $(pgrep -fc 'pw-loopback --name sid-mixer\.' || true)"
+echo "orphaned loopbacks after SIGKILL: $(loopback_pids | wc -l)"
 start_daemon
 wait_until 15 "orphans replaced: one of each" eval '[ "$(node_count sid-mixer.system)" = 1 ] && [ "$(node_count sid-mixer.A1)" = 1 ] && [ "$(node_count sid-mixer.A1.out)" = 1 ]'
 for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -508,7 +560,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
   sleep 0.3
 done
 wait_until 10 "A1 fed after the restart" links_ge sid-mixer.system.out sid-mixer.A1 2
-eq "$(pgrep -fc 'pw-loopback --name sid-mixer\.' || true)" 2 || fail "expected exactly 2 loopback processes"
+eq "$(loopback_pids | wc -l)" 2 || fail "expected exactly 2 loopback processes"
 stop_daemon
 
 step "defaults are exactly as they were"
