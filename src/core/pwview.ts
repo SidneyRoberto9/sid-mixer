@@ -8,6 +8,21 @@ export type RawObject = {
 }
 
 const METADATA = "PipeWire:Interface:Metadata"
+// The types parseGraph and the snapshot read. Clients, Modules, Factories and the like never change the graph.
+const GRAPH_TYPES = new Set([
+  "PipeWire:Interface:Core",
+  "PipeWire:Interface:Node",
+  "PipeWire:Interface:Port",
+  "PipeWire:Interface:Link",
+  "PipeWire:Interface:Device",
+  METADATA,
+])
+
+const inGraph = (object: RawObject | undefined): boolean => GRAPH_TYPES.has(object?.type ?? "")
+
+// Asked before applyBatch: a removal carries no type, so it counts when the object it removes did.
+export const touchesGraph = (objects: Map<number, RawObject>, batch: RawObject[]): boolean =>
+  batch.some((object) => inGraph(object.info === null ? objects.get(object.id) : object))
 
 // A Metadata update lists only the keys that changed; a null value removes the key.
 const mergeMetadata = (old: RawEntry[], update: RawEntry[]): RawEntry[] => [

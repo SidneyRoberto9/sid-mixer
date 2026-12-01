@@ -1,6 +1,6 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
-import { applyBatch, type RawObject, syncMetadata } from "../core/pwview.js"
+import { applyBatch, type RawObject, syncMetadata, touchesGraph } from "../core/pwview.js"
 import { percentToWpctl, spaJsonString } from "../core/spa.js"
 import { BEEP_APP_NAME } from "../core/types.js"
 import { type Result, run } from "./exec.js"
@@ -128,12 +128,15 @@ export class PwMonitor {
     if (batch.some((object) => object.metadata !== undefined)) {
       this.metadataBatches++
     }
+    const touched = touchesGraph(this.objects, batch)
     applyBatch(this.objects, batch)
-    this.schedule()
+    if (touched) {
+      this.schedule()
+    }
   }
 
   private schedule(): void {
-    if (this.debounce === 0) {
+    if (this.debounce === 0 && !this.stopped) {
       this.debounce = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DEBOUNCE_MS, () => {
         this.debounce = 0
         this.events.onSnapshot(this.snapshot())

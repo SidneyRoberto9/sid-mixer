@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { parseGraph } from "../../src/core/pwgraph.js"
-import { applyBatch, type RawObject, syncMetadata } from "../../src/core/pwview.js"
+import { applyBatch, type RawObject, syncMetadata, touchesGraph } from "../../src/core/pwview.js"
 
 const META = "PipeWire:Interface:Metadata"
 
@@ -76,4 +76,17 @@ test("a fresh metadata read leaves every other object alone", () => {
   const view = viewOf([defaults(FULL), node])
   syncMetadata(view, [defaults(FULL)])
   assert.equal(view.get(7), node)
+})
+
+// Every pw-dump or wpctl run is a new Client: its add and its removal must not cost a full pass.
+test("a batch of objects the graph ignores, or their removal, does not touch the graph", () => {
+  const client: RawObject = { id: 90, type: "PipeWire:Interface:Client", info: {} }
+  const node: RawObject = { id: 7, type: "PipeWire:Interface:Node", info: {} }
+  const view = viewOf([defaults(FULL), node, client])
+  assert.equal(touchesGraph(view, [client]), false)
+  assert.equal(touchesGraph(view, [{ id: 90, info: null }]), false)
+  assert.equal(touchesGraph(view, [{ id: 91, info: null }]), false)
+  assert.equal(touchesGraph(view, [client, node]), true)
+  assert.equal(touchesGraph(view, [{ id: 7, info: null }]), true)
+  assert.equal(touchesGraph(view, [defaults({ "default.audio.sink": "x" })]), true)
 })
