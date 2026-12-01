@@ -9,6 +9,7 @@
   "firstRun": false,
   "isDefaultOutput": true,
   "gnomeOutputName": "HyperX Cloud II",
+  "gnomeOutputPwName": "alsa_output.usb-Kingston_HyperX_Cloud_II-00.analog-stereo",
   "defaultMicBus": "B1",
   "autostart": true,
   "sources": [
@@ -173,7 +174,10 @@
       "sourcesCount": 1,
       "warning": {
         "kind": "hfp",
-        "byApp": "Discord"
+        "byApp": "Discord",
+        "appSourceId": "app:Discord",
+        "suggestedMicPwName": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
+        "suggestedMicName": "Microfone Blue Yeti"
       },
       "rateNote": null
     },

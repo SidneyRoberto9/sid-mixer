@@ -7,7 +7,9 @@ import type { State } from "../../src/core/types.js"
 const dir = fileURLToPath(new URL("../../../tests/fixtures/", import.meta.url))
 const files = readdirSync(dir).filter((f) => /^state-.+\.json$/.test(f))
 
-const TOP = "version pipewire firstRun isDefaultOutput gnomeOutputName defaultMicBus autostart sources buses order"
+const TOP =
+  "version pipewire firstRun isDefaultOutput gnomeOutputName gnomeOutputPwName defaultMicBus autostart sources buses order"
+const WARNING = "kind byApp appSourceId suggestedMicPwName suggestedMicName"
 const SOURCE =
   "id kind group name originalName detail pwName connected muted volumeDb routes pinned hidden rememberRoutes rateNote"
 const BUS =
@@ -27,6 +29,9 @@ for (const file of files) {
     assert.equal(busIds.size, state.buses.length, "bus ids are unique")
     for (const bus of state.buses) {
       assert.deepEqual(Object.keys(bus).sort(), keys(BUS), `bus ${bus.id}`)
+      if (bus.warning !== null) {
+        assert.deepEqual(Object.keys(bus.warning).sort(), keys(WARNING), `warning of ${bus.id}`)
+      }
     }
     for (const source of state.sources) {
       assert.deepEqual(Object.keys(source).sort(), keys(SOURCE), `source ${source.id}`)

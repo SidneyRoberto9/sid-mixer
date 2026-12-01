@@ -9,6 +9,7 @@
   "firstRun": false,
   "isDefaultOutput": false,
   "gnomeOutputName": null,
+  "gnomeOutputPwName": null,
   "defaultMicBus": null,
   "autostart": true,
   "sources": [],

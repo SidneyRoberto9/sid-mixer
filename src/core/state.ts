@@ -1,4 +1,13 @@
-import { APP_PREFIX, appSourceId, busDevice, isBusConnected, SYSTEM_ID, SYSTEM_NODE, suggestDelays } from "./planner.js"
+import {
+  APP_PREFIX,
+  appSourceId,
+  busDevice,
+  isBusConnected,
+  nodeByName,
+  SYSTEM_ID,
+  SYSTEM_NODE,
+  suggestDelays,
+} from "./planner.js"
 import type {
   Bus,
   BusWarning,
@@ -154,8 +163,20 @@ const stateDevice = (pwName: string, device: Node | undefined): StateDevice => (
   latencyMs: device?.latencyMs ?? null,
 })
 
+// Another Bluetooth microphone would only push that headset into the call profile too.
+const suggestedMic = (
+  graph: Graph,
+  sources: StateSource[]
+): Pick<BusWarning, "suggestedMicPwName" | "suggestedMicName"> => {
+  const mic = [...graph.nodes.values()].filter((n) => n.kind === "hw-source" && !n.bluetooth).sort(byId)[0]
+  return {
+    suggestedMicPwName: mic?.name ?? null,
+    suggestedMicName: mic === undefined ? null : (sources.find((s) => s.id === mic.name)?.name ?? mic.description),
+  }
+}
+
 // A Bluetooth headset drops to the call profile when an app opens its microphone.
-const hfpWarning = (graph: Graph, sink: Node): BusWarning | null => {
+const hfpWarning = (graph: Graph, sink: Node, sources: StateSource[]): BusWarning | null => {
   if (sink.profile !== "hfp" || sink.deviceId === null) {
     return null
   }
@@ -167,10 +188,22 @@ const hfpWarning = (graph: Graph, sink: Node): BusWarning | null => {
     const to = graph.ports.get(link.inPort)?.nodeId
     const app = to === undefined ? undefined : graph.nodes.get(to)
     if (from !== undefined && mics.has(from) && app?.mediaClass === "Stream/Input/Audio") {
-      return { kind: "hfp", byApp: app.appName ?? app.name }
+      return {
+        kind: "hfp",
+        byApp: app.appName ?? app.name,
+        appSourceId: app.appName === null ? null : appSourceId(app),
+        ...suggestedMic(graph, sources),
+      }
     }
   }
   return null
+}
+
+// The output GNOME plays on: the default sink, or while sid-mixer holds the default, the one it took over from.
+export const gnomeOutput = (graph: Graph, cfg: Config): Node | undefined => {
+  const name = graph.defaults.sink === SYSTEM_NODE ? cfg.prefs.previousSink : graph.defaults.sink
+  const node = name === null ? undefined : nodeByName(graph, name)
+  return node?.kind === "hw-sink" ? node : undefined
 }
 
 export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State => {
@@ -203,7 +236,7 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
       isDefaultMic: cfg.prefs.defaultMicBus === bus.id,
       pinned: bus.pinned,
       sourcesCount: sources.filter((s) => s.id !== SYSTEM_ID && cfg.routes[s.id]?.[bus.id] === true).length,
-      warning: device === undefined ? null : hfpWarning(graph, device),
+      warning: device === undefined ? null : hfpWarning(graph, device, sources),
       rateNote: rateNote(device?.rate ?? null),
     })
   )
@@ -220,6 +253,7 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
     firstRun: !cfg.firstRunDone,
     isDefaultOutput,
     gnomeOutputName: runtime.gnomeOutputName,
+    gnomeOutputPwName: gnomeOutput(graph, cfg)?.name ?? null,
     defaultMicBus: cfg.prefs.defaultMicBus,
     autostart: runtime.autostart,
     sources,

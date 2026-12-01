@@ -9,6 +9,7 @@
   "firstRun": false,
   "isDefaultOutput": false,
   "gnomeOutputName": "EDIFIER W800BT Plus",
+  "gnomeOutputPwName": "bluez_output.00_11_22_33_44_55.1",
   "defaultMicBus": "B2",
   "autostart": true,
   "sources": [

@@ -9,6 +9,7 @@
   "firstRun": true,
   "isDefaultOutput": false,
   "gnomeOutputName": "HyperX Cloud II",
+  "gnomeOutputPwName": "alsa_output.usb-Kingston_HyperX_Cloud_II-00.analog-stereo",
   "defaultMicBus": null,
   "autostart": true,
   "sources": [

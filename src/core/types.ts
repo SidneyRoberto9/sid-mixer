@@ -137,6 +137,11 @@ export type StateDevice = {
 export type BusWarning = {
   kind: BusWarningKind
   byApp: string
+  // The capturing app as a MoveAppInput id; null when its streams carry no application.name to find them by.
+  appSourceId: string | null
+  // First connected microphone that is not Bluetooth: where the app can go instead. Null when there is none.
+  suggestedMicPwName: string | null
+  suggestedMicName: string | null
 }
 
 export type StateBus = {
@@ -170,6 +175,8 @@ export type State = {
   firstRun: boolean
   isDefaultOutput: boolean
   gnomeOutputName: string | null
+  // node.name of that device; what FirstRunSetup takes. Null when it is not a present output.
+  gnomeOutputPwName: string | null
   defaultMicBus: string | null
   autostart: boolean
   sources: StateSource[]

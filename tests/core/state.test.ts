@@ -192,6 +192,21 @@ test("buildState reports the system source as default only when the graph defaul
   assert.equal(isDefault.gnomeOutputName, "EDIFIER W800BT Plus")
 })
 
+test("buildState gives the pwName of the device GNOME plays on, or the one sid-mixer took over from", () => {
+  const live = buildState(parseGraph(dump), realConfig(), runtime)
+  assert.equal(live.gnomeOutputPwName, EDIFIER)
+
+  const cfg = realConfig()
+  cfg.prefs.previousSink = ANALOG
+  assert.equal(buildState(withDefaultSink("sid-mixer.system"), cfg, runtime).gnomeOutputPwName, ANALOG)
+  assert.equal(buildState(parseGraph(dump), cfg, runtime).gnomeOutputPwName, EDIFIER)
+
+  assert.equal(buildState(withDefaultSink("sid-mixer.system"), realConfig(), runtime).gnomeOutputPwName, null)
+  cfg.prefs.previousSink = ABSENT_HEADSET
+  assert.equal(buildState(withDefaultSink("sid-mixer.system"), cfg, runtime).gnomeOutputPwName, null)
+  assert.equal(buildState(parseGraph([]), cfg, { ...runtime, connected: false }).gnomeOutputPwName, null)
+})
+
 test("buildState names the system source, microphones and apps", () => {
   const cfg = realConfig()
   cfg.sources[SNOWBALL] = { name: "Microfone" }
@@ -321,8 +336,55 @@ const headsetCfg = () => withBuses([hardware("A1", "Fone", "bluez_output.CC_DD.1
 test("buildState warns about HFP with the app that holds the headset microphone", () => {
   const capture = fakeLink(950, 9025, 9030)
   const state = buildState(graphWith(HFP_NODES, [hfpDevice("headset-head-unit"), capture]), headsetCfg(), runtime)
-  assert.deepEqual(busOf(state, "A1").warning, { kind: "hfp", byApp: "Discord" })
+  assert.deepEqual(busOf(state, "A1").warning, {
+    kind: "hfp",
+    byApp: "Discord",
+    appSourceId: "app:Discord",
+    suggestedMicPwName: SNOWBALL,
+    suggestedMicName: "Blue Snowball Mono",
+  })
   assert.equal(busOf(state, "A1").device?.profile, "hfp")
+})
+
+test("buildState suggests the first connected non-Bluetooth microphone, by the name the person gave it", () => {
+  const capture = fakeLink(950, 9025, 9030)
+  const cfg = headsetCfg()
+  cfg.sources[SNOWBALL] = { name: "Microfone" }
+  const named = buildState(graphWith(HFP_NODES, [hfpDevice("headset-head-unit"), capture]), cfg, runtime)
+  assert.equal(busOf(named, "A1").warning?.suggestedMicName, "Microfone")
+
+  const usb: Fake = {
+    id: 905,
+    name: "alsa_input.usb-X",
+    mediaClass: "Audio/Source",
+    out: ["MONO"],
+    props: { "node.description": "Mic USB" },
+  }
+  const skipsHeadset = buildState(
+    parseGraph([...[...HFP_NODES, usb].flatMap(fakeNode), hfpDevice("headset-head-unit"), capture]),
+    headsetCfg(),
+    runtime
+  )
+  assert.equal(busOf(skipsHeadset, "A1").warning?.suggestedMicPwName, "alsa_input.usb-X")
+  assert.equal(busOf(skipsHeadset, "A1").warning?.suggestedMicName, "Mic USB")
+
+  const noOther = buildState(
+    parseGraph([...HFP_NODES.flatMap(fakeNode), hfpDevice("headset-head-unit"), capture]),
+    headsetCfg(),
+    runtime
+  )
+  const warning = busOf(noOther, "A1").warning
+  assert.equal(warning?.byApp, "Discord")
+  assert.equal(warning?.suggestedMicPwName, null)
+  assert.equal(warning?.suggestedMicName, null)
+})
+
+test("buildState has no app to move when the capturing stream has no application name", () => {
+  const anonymous = HFP_NODES.map((n) => (n.id === 903 ? { ...n, props: {} } : n))
+  const capture = fakeLink(950, 9025, 9030)
+  const state = buildState(graphWith(anonymous, [hfpDevice("headset-head-unit"), capture]), headsetCfg(), runtime)
+  assert.equal(busOf(state, "A1").warning?.byApp, "discord.capture")
+  assert.equal(busOf(state, "A1").warning?.appSourceId, null)
 })
 
 test("buildState has no HFP warning on A2DP or when no app holds the microphone", () => {
