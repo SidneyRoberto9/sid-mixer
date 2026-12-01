@@ -5,12 +5,19 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js"
 import type * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js"
 
 // Development hook for README and review screenshots. Inert unless SID_MIXER_SCREENSHOT (a file path) is set in the
-// gnome-shell environment: ~1.5 s after enable it opens the popover, waits 700 ms, saves the top-right corner
-// (panel + popover) to that path with Shell.Screenshot, then closes the popover.
+// gnome-shell environment: ~1.5 s after enable it hides the overview, opens the popover, waits 3 s for the meters of a
+// real daemon to get data, saves the top-right corner (panel + popover) to that path with Shell.Screenshot, then closes
+// the popover. With SID_MIXER_SCREENSHOT_STAGE=1 it first waits for an app window (the mixer, started by the caller),
+// moves every window to the top-left and saves the whole screen instead, popover open on top (the README hero).
 const OPEN_DELAY_MS = 1500
-const SETTLE_MS = 700
+const OVERVIEW_HIDE_MS = 800
+const SETTLE_MS = 3000
 const AREA_WIDTH = 480
 const BOTTOM_PAD = 8
+const WINDOW_POLL_MS = 300
+const WINDOW_POLL_TRIES = 100
+const STAGE_WINDOW_X = 24
+const STAGE_WINDOW_Y = 64
 
 const report = (message: string): void => {
   // biome-ignore lint/suspicious/noConsole: dev-only hook, reports to the shell journal
@@ -32,15 +39,18 @@ export const startDevShot = (button: PanelMenu.Button): (() => void) | null => {
     })
   }
 
+  const stage = GLib.getenv("SID_MIXER_SCREENSHOT_STAGE") === "1"
+
   const capture = (): void => {
     const monitor = Main.layoutManager.primaryMonitor
     const [, top] = button.menu.actor.get_transformed_position()
-    const height = Math.ceil(top + button.menu.actor.get_height() + BOTTOM_PAD)
+    const popoverHeight = Math.ceil(top + button.menu.actor.get_height() + BOTTOM_PAD)
     const right = (monitor?.x ?? 0) + (monitor?.width ?? global.screen_width)
-    const x = Math.max(0, right - AREA_WIDTH)
+    const x = stage ? (monitor?.x ?? 0) : Math.max(0, right - AREA_WIDTH)
+    const height = stage ? global.screen_height : Math.min(popoverHeight, global.screen_height)
     const stream = Gio.File.new_for_path(path).replace(null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null)
     const shooter = new Shell.Screenshot()
-    shooter.screenshot_area(x, 0, right - x, Math.min(height, global.screen_height), stream, (_source, result) => {
+    shooter.screenshot_area(x, 0, right - x, height, stream, (_source, result) => {
       try {
         shooter.screenshot_area_finish(result)
         report(`saved ${path}`)
@@ -52,10 +62,28 @@ export const startDevShot = (button: PanelMenu.Button): (() => void) | null => {
     })
   }
 
-  wait(OPEN_DELAY_MS, () => {
-    button.menu.open(false)
-    wait(SETTLE_MS, capture)
-  })
+  const open = (): void => {
+    Main.overview.hide()
+    wait(OVERVIEW_HIDE_MS, () => {
+      if (stage) {
+        for (const actor of global.get_window_actors()) {
+          actor.meta_window.move_frame(true, STAGE_WINDOW_X, STAGE_WINDOW_Y)
+        }
+      }
+      button.menu.open(false)
+      wait(SETTLE_MS, capture)
+    })
+  }
+
+  const whenWindowMapped = (tries: number): void => {
+    if (global.get_window_actors().length > 0 || tries >= WINDOW_POLL_TRIES) {
+      open()
+      return
+    }
+    wait(WINDOW_POLL_MS, () => whenWindowMapped(tries + 1))
+  }
+
+  wait(OPEN_DELAY_MS, () => (stage ? whenWindowMapped(0) : open()))
 
   return () => {
     if (timerId !== 0) {
