@@ -1,7 +1,7 @@
 /*
  * Layout and state rules for the GTK window, ported from the Doop component CSS (canvas VMfOKaN7Bp).
  * GTK 4.14 has no CSS variables: every colour is an @name from the generated @define-color lines above this file
- * (src/tokens.json). Sizes are the Doop values (radius 2px, controls 32px, strip 136px, sidebar 400px, popover shadow).
+ * (src/tokens.json). Sizes are the Doop values (radius 6px controls / 12px cards / 3px tracks, controls 32px, strip 136px, sidebar 400px, popover shadow).
  * min-width/min-height here are content-box sizes, so 1px borders are subtracted where the design says "32px total".
  * GTK's line-height is a factor of the font's natural line (1.32 em for JetBrains Mono), not of the font size: the
  * design's 1.4 / 1.15 are written here as 1.06 / 0.87 so the lines come out 1.4 em / 1.15 em tall. The Doop frames render
@@ -14,7 +14,7 @@ window.sid-window {
   font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace;
   font-size: 13px;
   line-height: 0.87;
-  border-radius: 2px;
+  border-radius: 12px;
 }
 
 .sid-window tooltip { opacity: 0; }
@@ -26,7 +26,7 @@ window.sid-window {
   background-color: @surface;
   border-bottom: 1px solid @line;
 }
-.header-title { font-size: 15px; font-weight: 700; }
+.header-title { font-size: 15px; font-weight: 600; }
 .header-status { font-size: 12px; color: @ink-dim; }
 .header-actions { margin-left: 12px; }
 
@@ -38,7 +38,7 @@ button.sid-icon-button {
   all: unset;
   min-width: 32px;
   min-height: 32px;
-  border-radius: 2px;
+  border-radius: 6px;
   color: @ink-dim;
   transition: background-color 120ms, color 120ms;
 }
@@ -58,7 +58,7 @@ button.sid-button {
   min-height: 30px;
   padding: 0 14px;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 6px;
   color: @ink;
   font-size: 13px;
   transition: background-color 120ms, border-color 120ms;
@@ -89,7 +89,7 @@ button.sid-route {
   min-height: 30px;
   padding: 0 10px;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 6px;
   color: @ink-dim;
   font-size: 13px;
   transition: background-color 120ms, border-color 120ms, color 120ms;
@@ -97,32 +97,32 @@ button.sid-route {
 button.sid-route:hover { border-color: @line-hover; color: @ink; }
 button.sid-route:active { background-color: @surface-2; }
 button.sid-route:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
-button.sid-route.on { background-color: @accent; border-color: @accent; color: @on-accent; }
-button.sid-route.on:hover { background-color: @accent-hover; border-color: @accent-hover; }
+button.sid-route.on { background-color: @accent-soft; border-color: @accent; color: @accent; }
+button.sid-route.on:hover { border-color: @accent-hover; color: @accent-hover; }
 button.sid-route.on:focus-visible { outline-color: @ink; }
 button.sid-route.disabled { border-style: dashed; color: @ink-faint; }
 button.sid-route.loading label { opacity: 0; }
 button.sid-route.loading:disabled { color: @ink-dim; }
-button.sid-route.loading.on:disabled { background-color: @accent; border-color: @accent; }
+button.sid-route.loading.on:disabled { background-color: @accent-soft; border-color: @accent; }
 
 /* ---- strip ------------------------------------------------------------------------------------------------ */
 .sid-strip {
   padding: 12px 11px;
   background-color: @surface;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 12px;
   transition: border-color 120ms, box-shadow 120ms;
 }
 .sid-strip:hover { border-color: @line-hover; }
 .sid-strip.selected { border-color: @accent; }
 .strip-header { color: @ink-dim; min-height: 22px; }
-.strip-tag { font-size: 12px; color: @ink-dim; border: 1px solid @line; padding: 0 6px; line-height: 1.06; }
+.strip-tag { font-size: 12px; color: @ink-dim; border: 1px solid @line; border-radius: 6px; padding: 0 6px; line-height: 1.06; }
 .sid-badge {
   font-size: 12px;
   color: @accent;
   background-color: @accent-soft;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: 6px;
   padding: 0 6px;
   line-height: 1.06;
 }
@@ -139,14 +139,14 @@ button.sid-route.loading.on:disabled { background-color: @accent; border-color: 
 .sid-bus-row.lifted { border: 1px solid @accent; padding: 11px 15px 12px 15px; }
 
 /* ---- fader and meter ------------------------------------------------------------------------------------- */
-.fader-bar { background-color: @surface-2; }
-.fader-fill { background-color: @ink-dim; }
+.fader-bar { background-color: @surface-2; border-radius: 3px; }
+.fader-fill { background-color: @ink-dim; border-radius: 3px; }
 .fader-thumb {
   background-color: @ink;
   background-image: linear-gradient(@ground, @ground);
   background-repeat: no-repeat;
   background-position: center;
-  border-radius: 2px;
+  border-radius: 6px;
   transition: box-shadow 120ms, background-color 120ms;
 }
 .sid-fader.vertical .fader-thumb { background-size: 16px 2px; }
@@ -160,13 +160,13 @@ button.sid-route.loading.on:disabled { background-color: @accent; border-color: 
 .sid-fader.disabled .fader-readout { color: @ink-faint; }
 
 progressbar.sid-meter-bar { all: unset; }
-progressbar.sid-meter-bar trough { all: unset; background-color: @surface-2; }
-progressbar.sid-meter-bar progress { all: unset; }
+progressbar.sid-meter-bar trough { all: unset; background-color: @surface-2; border-radius: 3px; }
+progressbar.sid-meter-bar progress { all: unset; border-radius: 3px; }
 .sid-meter.vertical progressbar trough { min-width: 5px; min-height: 280px; }
 .sid-meter.vertical progressbar progress {
   min-width: 5px;
   min-height: 0;
-  background-image: linear-gradient(to top, @accent 0, @accent 78%, @warn 78%, @warn 94%, @danger 94%, @danger 100%);
+  background-image: linear-gradient(to top, @ok 0, @ok 78%, @warn 78%, @warn 94%, @danger 94%, @danger 100%);
   background-size: 5px 280px;
   background-position: left bottom;
   background-repeat: no-repeat;
@@ -175,7 +175,7 @@ progressbar.sid-meter-bar progress { all: unset; }
 .sid-meter.horizontal progressbar progress {
   min-height: 3px;
   min-width: 0;
-  background-image: linear-gradient(to right, @accent 0, @accent 78%, @warn 78%, @warn 94%, @danger 94%, @danger 100%);
+  background-image: linear-gradient(to right, @ok 0, @ok 78%, @warn 78%, @warn 94%, @danger 94%, @danger 100%);
   background-size: 400px 3px;
   background-position: left top;
   background-repeat: no-repeat;
@@ -193,20 +193,20 @@ progressbar.sid-meter-bar progress { all: unset; }
 .sid-strips-scroller scrollbar trough { background-color: @surface-2; border: none; border-radius: 0; min-width: 4px; min-height: 4px; }
 .sid-strips-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 0; min-width: 4px; min-height: 4px; margin: 0; }
 .sid-fade { background-image: linear-gradient(to right, transparent, @ground); }
-.sid-drop-placeholder { border: 1px dashed @accent; background-color: @accent-soft; border-radius: 2px; }
-.sid-drop-denied { border: 1px dashed @line; border-radius: 2px; color: @ink-faint; font-size: 12px; padding: 12px; }
+.sid-drop-placeholder { border: 1px dashed @accent; background-color: @accent-soft; border-radius: 12px; }
+.sid-drop-denied { border: 1px dashed @line; border-radius: 12px; color: @ink-faint; font-size: 12px; padding: 12px; }
 
 /* ---- sidebar and rail ------------------------------------------------------------------------------------ */
 .sid-sidebar { background-color: @surface; border-left: 1px solid @line; }
 .sid-sidebar.floating { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .sidebar-header { padding: 15px 16px 11px 16px; }
-.sidebar-title { font-size: 15px; font-weight: 700; line-height: 0.87; }
+.sidebar-title { font-size: 15px; font-weight: 600; line-height: 0.87; }
 .sidebar-subtitle { font-size: 12px; color: @ink-dim; line-height: 0.87; }
 .sidebar-hint { padding: 16px; font-size: 12px; color: @ink-dim; line-height: 1.06; }
 .sid-sidebar-scroller, .sid-sidebar-scroller viewport { background-color: transparent; }
 .sid-sidebar-scroller scrollbar { background: none; border: none; padding: 0; margin: 0 2px 0 0; }
 .sid-sidebar-scroller scrollbar trough { background: none; border: none; min-width: 4px; }
-.sid-sidebar-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 0; min-width: 4px; margin: 0; }
+.sid-sidebar-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 3px; min-width: 4px; margin: 0; }
 .sid-bus-list { border-top: 1px solid @line; }
 .sid-bus-row { background-color: @surface; padding: 12px 16px 12px 16px; border-bottom: 1px solid @line; }
 .bus-name { font-size: 13px; color: @ink; line-height: 0.87; }
@@ -222,7 +222,7 @@ button.sid-rail-item {
   min-width: 46px;
   min-height: 50px;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 6px;
   color: @ink;
   font-size: 13px;
 }
@@ -234,29 +234,29 @@ button.sid-rail-item.disconnected { border-style: dashed; }
 button.sid-rail-item.disconnected .rail-code { color: @ink-faint; }
 .rail-items button { margin: 0 11px; }
 progressbar.rail-vu { all: unset; }
-progressbar.rail-vu trough { all: unset; min-width: 28px; min-height: 3px; background-color: @surface-2; }
-progressbar.rail-vu progress { all: unset; min-height: 3px; min-width: 0; background-color: @accent; }
+progressbar.rail-vu trough { all: unset; min-width: 28px; min-height: 3px; border-radius: 3px; background-color: @surface-2; }
+progressbar.rail-vu progress { all: unset; min-height: 3px; min-width: 0; border-radius: 3px; background-color: @ok; }
 progressbar.rail-vu.hot progress {
-  background-image: linear-gradient(to right, @accent 0, @accent 80%, @warn 80%, @warn 100%);
+  background-image: linear-gradient(to right, @ok 0, @ok 80%, @warn 80%, @warn 100%);
   background-size: 28px 3px;
   background-repeat: no-repeat;
 }
 
 /* ---- inline error and empty state ------------------------------------------------------------------------ */
-.sid-inline-error { padding: 7px 9px; border: 1px solid @danger; border-radius: 2px; color: @danger; }
+.sid-inline-error { padding: 7px 9px; border: 1px solid @danger; border-radius: 6px; color: @danger; }
 .sid-inline-error.warn { border-color: @warn; color: @warn; }
 .inline-error-text { font-size: 12px; line-height: 1.06; color: @ink; }
 
 .sid-empty { padding: 32px 24px; }
-.empty-icon { min-width: 38px; min-height: 38px; border: 1px solid @line; border-radius: 2px; color: @ink-dim; margin-bottom: 8px; }
+.empty-icon { min-width: 38px; min-height: 38px; border: 1px solid @line; border-radius: 6px; color: @ink-dim; margin-bottom: 8px; }
 .sid-empty.tone-error .empty-icon { color: @danger; border-color: @danger; }
-.empty-title { font-size: 15px; font-weight: 700; }
+.empty-title { font-size: 15px; font-weight: 600; }
 .empty-text { font-size: 13px; color: @ink-dim; line-height: 1.06; }
 .empty-actions { margin-top: 12px; }
 
 /* ---- skeleton -------------------------------------------------------------------------------------------- */
 .sid-skeleton { padding: 20px; }
-.skeleton-card { background-color: @surface; border: 1px solid @line; padding: 12px; min-width: 136px; }
+.skeleton-card { background-color: @surface; border: 1px solid @line; border-radius: 12px; padding: 12px; min-width: 136px; }
 
 .skel { background-color: @surface-2; }
 .skel-tag { min-height: 16px; min-width: 54px; }
@@ -269,19 +269,19 @@ progressbar.rail-vu.hot progress {
 .sid-menu {
   background-color: @surface;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 12px;
   padding: 4px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 .menu-title { font-size: 12px; color: @ink-dim; padding: 6px 10px 4px 10px; }
-.select-list .menu-title { font-weight: 700; }
+.select-list .menu-title { font-weight: 600; }
 .menu-group { font-size: 12px; color: @ink-dim; padding: 8px 10px 2px 10px; letter-spacing: 0.24px; }
 .menu-separator { min-height: 1px; background-color: @line; margin: 4px 6px; }
 button.sid-menu-item {
   all: unset;
   min-height: 20px;
   padding: 6px 10px;
-  border-radius: 2px;
+  border-radius: 6px;
   color: @ink;
   font-size: 13px;
 }
@@ -298,7 +298,7 @@ button.sid-menu-item.danger, button.sid-menu-item.danger .menu-icon { color: @da
 .sid-tooltip {
   background-color: @ink;
   color: @ground;
-  border-radius: 2px;
+  border-radius: 6px;
   padding: 6px 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
@@ -309,12 +309,12 @@ button.sid-menu-item.danger, button.sid-menu-item.danger .menu-icon { color: @da
 .sid-dialog {
   background-color: @surface;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   color: @ink;
 }
 .dialog-header { padding: 12px 12px 12px 20px; border-bottom: 1px solid @line; }
-.dialog-title { font-size: 15px; font-weight: 700; }
+.dialog-title { font-size: 15px; font-weight: 600; }
 .dialog-body { padding: 20px; }
 .dialog-footer { padding: 12px 20px; border-top: 1px solid @line; }
 .dialog-text { font-size: 13px; color: @ink-dim; line-height: 1.06; }
@@ -322,7 +322,7 @@ button.sid-menu-item.danger, button.sid-menu-item.danger .menu-icon { color: @da
 .dialog-section { font-size: 12px; color: @ink-dim; letter-spacing: 0.24px; border-top: 1px solid @line; padding-top: 4px; }
 .hidden-row { font-size: 13px; }
 .hidden-name { color: @ink; }
-.delay-note { border: 1px dashed @line-hover; border-radius: 2px; padding: 11px 12px; }
+.delay-note { border: 1px dashed @line-hover; border-radius: 6px; padding: 11px 12px; }
 .delay-note-text { font-size: 12px; color: @ink-dim; line-height: 1.06; }
 
 /* ---- fields ---------------------------------------------------------------------------------------------- */
@@ -336,7 +336,7 @@ entry.sid-entry {
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 6px;
   background-color: @ground;
   color: @ink;
   font-size: 13px;
@@ -355,7 +355,7 @@ button.sid-select {
   min-height: 34px;
   padding: 0 10px 0 12px;
   border: 1px solid @line;
-  border-radius: 2px;
+  border-radius: 6px;
   background-color: @ground;
   color: @ink;
   font-size: 13px;
@@ -367,7 +367,7 @@ button.sid-select image { color: @ink-dim; }
 .sid-field.invalid button.sid-select { border-color: @danger; }
 .sid-field.disabled button.sid-select { border-style: dashed; color: @ink-faint; }
 
-.stepper-row { border: 1px solid @line; border-radius: 2px; background-color: @ground; min-height: 34px; }
+.stepper-row { border: 1px solid @line; border-radius: 6px; background-color: @ground; min-height: 34px; }
 .sid-field.invalid .stepper-row { border-color: @danger; }
 .sid-field.disabled .stepper-row { border-style: dashed; }
 button.stepper-button { all: unset; min-width: 36px; color: @ink-dim; font-size: 15px; }
@@ -386,7 +386,7 @@ switch.sid-switch {
   min-width: 34px;
   min-height: 18px;
   border: 1px solid @line-hover;
-  border-radius: 2px;
+  border-radius: 6px;
   background-color: @surface-2;
   transition: background-color 120ms, border-color 120ms;
 }
@@ -399,7 +399,7 @@ switch.sid-switch slider {
   min-width: 12px;
   min-height: 12px;
   margin: 2px;
-  border-radius: 2px;
+  border-radius: 4px;
   background-color: @ink-dim;
   transition: background-color 120ms;
 }
