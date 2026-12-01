@@ -21,7 +21,6 @@ import {
   appSourceId,
   beepTargets,
   busNodeName,
-  busOutNodeName,
   captureStreams,
   isBusConnected,
   nodeByName,
@@ -33,7 +32,7 @@ import {
   VOLUME_TOLERANCE_DB,
 } from "../core/planner.js"
 import { parseGraph } from "../core/pwgraph.js"
-import { buildState, gnomeOutput, sourceExists } from "../core/state.js"
+import { buildState, defaultMicNode, gnomeOutput, resolveDefaultMic, sourceExists } from "../core/state.js"
 import {
   type BusKind,
   type Config,
@@ -239,7 +238,7 @@ export class Mixer {
     if (before.prefs.defaultOutput && !next.prefs.defaultOutput) {
       await this.restoreOutput()
     }
-    if (before.prefs.defaultMicBus === busId && next.prefs.defaultMicBus === null) {
+    if (before.prefs.defaultMic === busId && next.prefs.defaultMic === null) {
       await this.restoreMic()
     }
   }
@@ -326,16 +325,18 @@ export class Mixer {
     }
   }
 
-  async setDefaultMic(busId: string): Promise<void> {
-    setPref(this.cfg, "defaultMicBus", busId)
-    const out = nodeByName(this.graph, busOutNodeName(busId))
-    if (out === undefined) {
-      throw new Error(MIC_NOT_READY)
+  // A virtual bus or a physical mic. previousSource is only taken from a default that is not already sid-mixer's own
+  // choice, so changing the main mic again keeps what GNOME had before sid-mixer.
+  async setDefaultMic(id: string): Promise<void> {
+    this.assertLive()
+    const node = resolveDefaultMic(this.graph, this.cfg, id)
+    if (node === undefined) {
+      throw new Error(isBusId(id) ? MIC_NOT_READY : MIC_GONE)
     }
     const current = this.graph.defaults.source
-    await this.setDefault(out)
-    let next = setPref(this.cfg, "defaultMicBus", busId)
-    if (current !== null) {
+    await this.setDefault(node)
+    let next = setPref(this.cfg, "defaultMic", id)
+    if (current !== null && current !== defaultMicNode(this.graph, this.cfg)?.name) {
       next = setPref(next, "previousSource", current)
     }
     await this.commit(next)
@@ -714,8 +715,7 @@ export class Mixer {
         await wpctlSetDefault(system.id)
       }
     }
-    const mic = cfg.prefs.defaultMicBus
-    const micOut = mic === null ? undefined : nodeByName(graph, busOutNodeName(mic))
+    const micOut = defaultMicNode(graph, cfg)
     if (!this.assertedMic && micOut !== undefined) {
       this.assertedMic = true
       if (graph.defaults.source !== micOut.name) {
@@ -751,11 +751,15 @@ export class Mixer {
     }
   }
 
+  // Gives the default mic back when sid-mixer holds it: a virtual bus's output, or the physical mic it chose.
   private async restoreMic(): Promise<void> {
     const graph = this.restoreGraph()
     const previous = this.cfg.prefs.previousSource
     const node = previous === null ? undefined : nodeByName(graph, previous)
-    if (graph.defaults.source?.startsWith(NODE_PREFIX) === true && node?.kind === "hw-source") {
+    const held = graph.defaults.source
+    const ours =
+      held?.startsWith(NODE_PREFIX) === true || (held !== null && held === defaultMicNode(graph, this.cfg)?.name)
+    if (ours && node?.kind === "hw-source" && node.name !== held) {
       console.log(`sid-mixerd: default mic back to ${node.name}`)
       await wpctlSetDefault(node.id)
     }
