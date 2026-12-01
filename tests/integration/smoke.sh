@@ -125,6 +125,7 @@ float_between() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN{exit !(v>lo && v<hi
 eq() { [ "$1" = "$2" ]; }
 eq_prop() { [ "$(prop "$1" "$2")" = "$3" ]; }
 default_is() { [ "$(default_of "$1")" = "$2" ]; }
+configured_is() { [ "$(configured_of "$1")" = "$2" ]; }
 zero_sid_nodes() { [ "$(sid_nodes)" = 0 ]; }
 mute_is() { [ "$(chan_mute "$1")" = "$2" ]; }
 links_eq() { [ "$(links_between "$1" "$2")" = "$3" ]; }
@@ -302,7 +303,7 @@ gcall SetVolume B1 100 >/dev/null
 step "fast fader changes (<1 s apart) reach the device and finish at 150%"
 for percent in 0 20 40 100 150; do
   gcall SetVolume A1 "$percent" >/dev/null
-  volume_is "$SINK" "$(awk -v percent="$percent" 'BEGIN{printf "%.2f", percent/100}')" ||
+  volume_is "$SINK" "$(LC_ALL=C awk -v percent="$percent" 'BEGIN{printf "%.2f", percent/100}')" ||
     fail "A1 did not immediately reach $percent%"
   sleep 0.05
 done
@@ -532,15 +533,17 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   WANT_MIC=$MIC
   [ "$MAIN" = sid-mixer.B1.out ] && WANT_MIC=B1
   eq "$(sj '.defaultMic')" "$WANT_MIC" || fail "defaultMic is $(sj '.defaultMic') after the restart, not $WANT_MIC"
-  gcall SetDefaultMic B1 >/dev/null
+  gcall SetDefaultMic B1 >/dev/null # right after the restart: the daemon waits for B1.out to come up
   wait_until 10 "sid-mixer.B1.out is the default source again" default_is source sid-mixer.B1.out
-  gcall RemoveBus B1 >/dev/null
+  gcall RemoveBus B1 >/dev/null # the moment it is the default: the restore decides on PipeWire's defaults of that moment
   wait_until 10 "default source back to the previous mic" default_is source "$ORIG_source"
+  wait_until 10 "configured source back to the previous mic" configured_is source "$ORIG_source"
   eq "$(sj '.defaultMic')" null || fail "defaultMic kept after removing its bus"
   gcall RemoveBus A1 >/dev/null
   eq "$(default_of sink)" sid-mixer.system || fail "output changed while a hardware bus remains"
   gcall RemoveBus "$FR" >/dev/null
   wait_until 10 "default sink back to the previous device" default_is sink "$ORIG_sink"
+  wait_until 10 "configured sink back to the previous device" configured_is sink "$ORIG_sink"
   wait_until 10 "state says isDefaultOutput false" state_is .isDefaultOutput false
   stop_daemon
 else
