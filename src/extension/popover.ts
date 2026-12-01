@@ -20,6 +20,7 @@ import {
   iconButton,
   LevelMeter,
   makeFader,
+  releaseCursor,
   routeToggle,
   setButtonIcon,
   setDisabled,
@@ -316,6 +317,7 @@ export class Popover {
   }
 
   destroy(): void {
+    releaseCursor()
     this.stopRetry()
     for (const id of this.scrollIds) {
       this.scroll.vadjustment.disconnect(id)
@@ -338,6 +340,7 @@ export class Popover {
     if (open) {
       this.render()
     } else {
+      releaseCursor()
       this.stopRetry()
       this.setLevels({})
       this.launchHint = false

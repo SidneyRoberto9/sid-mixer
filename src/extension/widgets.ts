@@ -1,5 +1,6 @@
 import Clutter from "gi://Clutter"
 import GObject from "gi://GObject"
+import Meta from "gi://Meta"
 import St from "gi://St"
 import { Slider } from "resource:///org/gnome/shell/ui/slider.js"
 import { gicon, makeIcon } from "./icons.js"
@@ -13,6 +14,54 @@ const THUMB_HEIGHT = 16
 const TRACK_HEIGHT = 4
 const METER_ACCENT_END = 0.78
 const METER_WARN_END = 0.94
+
+// St actors never change the pointer by themselves, so every clickable actor in the popover asks the display for the
+// hand while the pointer is over it. Meta.Cursor (Shell 46) has no grab/grabbing: POINTING_HAND is also what the
+// fader slider shows, while hovering and while dragging. The hand follows one actor at a time (`over`); it drops back
+// to the default arrow when the pointer leaves, the actor is disabled, hidden or destroyed, or the menu closes.
+let over: Clutter.Actor | null = null
+
+const dropHand = (actor: Clutter.Actor): void => {
+  if (over === actor) {
+    over = null
+    global.display.set_cursor(Meta.Cursor.DEFAULT)
+  }
+}
+
+// Called when the popover closes or is destroyed (also from disable()): never leave a hand behind.
+export const releaseCursor = (): void => {
+  if (over) {
+    over = null
+    global.display.set_cursor(Meta.Cursor.DEFAULT)
+  }
+}
+
+export const handCursor = <A extends Clutter.Actor>(actor: A): A => {
+  actor.connect("enter-event", () => {
+    over = actor
+    global.display.set_cursor(Meta.Cursor.POINTING_HAND)
+
+    return Clutter.EVENT_PROPAGATE
+  })
+  actor.connect("leave-event", () => {
+    dropHand(actor)
+
+    return Clutter.EVENT_PROPAGATE
+  })
+  actor.connect("notify::reactive", () => {
+    if (!actor.reactive) {
+      dropHand(actor)
+    }
+  })
+  actor.connect("notify::mapped", () => {
+    if (!actor.mapped) {
+      dropHand(actor)
+    }
+  })
+  actor.connect("destroy", () => dropHand(actor))
+
+  return actor
+}
 
 type Cairo = {
   setSourceColor(color: unknown): void
@@ -92,7 +141,7 @@ const FaderSlider = GObject.registerClass(
   }
 )
 
-export const makeFader = (): Slider => new FaderSlider()
+export const makeFader = (): Slider => handCursor(new FaderSlider())
 
 // One L/R pair of 3 px bars. Each bar is three contiguous segments (accent, warn, danger) sized from the level.
 export class LevelMeter {
@@ -131,16 +180,16 @@ export class LevelMeter {
 export type IconTone = "dim" | "ink" | "faint" | "danger" | "onAccent"
 
 export const iconButton = (icon: IconName, tone: IconTone, label: string): St.Button => {
-  const button = new St.Button({
-    style_class: "sid-mixer-icon-button",
-    can_focus: true,
-    reactive: true,
-    track_hover: true,
-    accessible_name: label,
-    child: makeIcon(icon, tone),
-  })
-
-  return button
+  return handCursor(
+    new St.Button({
+      style_class: "sid-mixer-icon-button",
+      can_focus: true,
+      reactive: true,
+      track_hover: true,
+      accessible_name: label,
+      child: makeIcon(icon, tone),
+    })
+  )
 }
 
 export const setButtonIcon = (button: St.Button, icon: IconName, tone: IconTone): void => {
@@ -151,23 +200,27 @@ const centred = (text: string): St.Label =>
   new St.Label({ text, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER })
 
 export const routeToggle = (label: string): St.Button =>
-  new St.Button({
-    style_class: "sid-mixer-route",
-    child: centred(label),
-    can_focus: true,
-    reactive: true,
-    track_hover: true,
-  })
+  handCursor(
+    new St.Button({
+      style_class: "sid-mixer-route",
+      child: centred(label),
+      can_focus: true,
+      reactive: true,
+      track_hover: true,
+    })
+  )
 
 export const actionButton = (label: string, tone: "primary" | "secondary"): St.Button =>
-  new St.Button({
-    style_class: `sid-mixer-button sid-mixer-button-${tone}`,
-    child: centred(label),
-    can_focus: true,
-    reactive: true,
-    track_hover: true,
-    y_align: Clutter.ActorAlign.CENTER,
-  })
+  handCursor(
+    new St.Button({
+      style_class: `sid-mixer-button sid-mixer-button-${tone}`,
+      child: centred(label),
+      can_focus: true,
+      reactive: true,
+      track_hover: true,
+      y_align: Clutter.ActorAlign.CENTER,
+    })
+  )
 
 export const setButtonLabel = (button: St.Button, text: string): void => {
   ;(button.get_child() as St.Label).text = text
