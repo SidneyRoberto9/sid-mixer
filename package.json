@@ -12,7 +12,8 @@
     "build": "tsc -b && node dist/scripts/gen-css.js && node dist/scripts/copy-static.js",
     "test": "npm run build && node --test dist/tests/core/*.test.js",
     "check": "biome check .",
-    "format": "biome format --write ."
+    "format": "biome format --write .",
+    "pack": "npm run build && mkdir -p release && gnome-extensions pack dist/src/extension --force --out-dir release $(cd dist/src/extension && printf -- '--extra-source=%s ' *.js)"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",
