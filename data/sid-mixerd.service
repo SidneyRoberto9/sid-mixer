@@ -1,0 +1,12 @@
+[Unit]
+Description=sid-mixer audio routing daemon
+PartOf=graphical-session.target
+After=pipewire.service wireplumber.service
+
+[Service]
+ExecStart=/usr/bin/gjs -m %h/.local/share/sid-mixer/src/daemon/main.js
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
