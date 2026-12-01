@@ -141,6 +141,8 @@ button.sid-route.loading.on:disabled { background-color: @accent-soft; border-co
 /* ---- fader and meter ------------------------------------------------------------------------------------- */
 .fader-bar { background-color: @surface-2; border-radius: 3px; }
 .fader-fill { background-color: @ink-dim; border-radius: 3px; }
+.fader-boost { background-color: @warn; }
+.fader-notch { background-color: @ink-faint; }
 .fader-thumb {
   background-color: @ink;
   background-image: linear-gradient(@ground, @ground);
@@ -154,9 +156,9 @@ button.sid-route.loading.on:disabled { background-color: @accent-soft; border-co
 .fader-thumb:hover { box-shadow: 0 0 0 2px @line-hover; }
 .fader-thumb.active { background-color: @accent; }
 .fader-track:focus-visible .fader-thumb { outline: 2px solid @accent; outline-offset: 2px; }
-.fader-readout { font-size: 13px; color: @ink; }
+.fader-readout { font-size: 13px; font-feature-settings: "tnum"; color: @ink; }
 .sid-fader.disabled .fader-thumb { background-color: @ink-faint; }
-.sid-fader.disabled .fader-fill { background-color: @line; }
+.sid-fader.disabled .fader-boost { background-color: @line; }
 .sid-fader.disabled .fader-readout { color: @ink-faint; }
 
 progressbar.sid-meter-bar { all: unset; }
