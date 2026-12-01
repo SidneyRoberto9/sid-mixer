@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "pipewire": {
+    "connected": true,
+    "version": "1.0.5",
+    "rate": 48000,
+    "disconnectedSince": null
+  },
+  "firstRun": false,
+  "isDefaultOutput": false,
+  "gnomeOutputName": "EDIFIER W800BT Plus",
+  "defaultMicBus": "B2",
+  "autostart": true,
+  "sources": [
+    {
+      "id": "system",
+      "kind": "system",
+      "group": "inputs",
+      "name": "Som do sistema",
+      "originalName": "Som do sistema",
+      "detail": "sid-mixer não é o padrão",
+      "pwName": "sid-mixer.system",
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "routes": {
+        "A1": "on",
+        "A2": "on",
+        "B2": "off"
+      },
+      "pinned": true,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    },
+    {
+      "id": "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-fallback",
+      "kind": "mic",
+      "group": "inputs",
+      "name": "Blue Snowball Mono",
+      "originalName": "Blue Snowball Mono",
+      "detail": "entrada",
+      "pwName": "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-fallback",
+      "connected": true,
+      "muted": false,
+      "volumeDb": -1.6,
+      "routes": {
+        "A1": "off",
+        "A2": "off",
+        "B2": "on"
+      },
+      "pinned": false,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    },
+    {
+      "id": "alsa_input.pci-0000_04_00.6.analog-stereo",
+      "kind": "mic",
+      "group": "inputs",
+      "name": "Family 17h/19h HD Audio Controller Estéreo analógico",
+      "originalName": "Family 17h/19h HD Audio Controller Estéreo analógico",
+      "detail": "entrada",
+      "pwName": "alsa_input.pci-0000_04_00.6.analog-stereo",
+      "connected": true,
+      "muted": false,
+      "volumeDb": -37,
+      "routes": {
+        "A1": "off",
+        "A2": "off",
+        "B2": "off"
+      },
+      "pinned": false,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    },
+    {
+      "id": "app:Google Chrome",
+      "kind": "app",
+      "group": "apps",
+      "name": "Google Chrome",
+      "originalName": "Google Chrome",
+      "detail": "Playback",
+      "pwName": "Google Chrome",
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "routes": {
+        "A1": "off",
+        "A2": "off",
+        "B2": "off"
+      },
+      "pinned": false,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    }
+  ],
+  "buses": [
+    {
+      "id": "A1",
+      "kind": "hardware",
+      "alias": "Fone",
+      "label": "A1 · Fone",
+      "device": {
+        "pwName": "bluez_output.00_11_22_33_44_55.1",
+        "name": "EDIFIER W800BT Plus",
+        "bluetooth": true,
+        "profile": "a2dp",
+        "rate": 48000,
+        "latencyMs": 171.3
+      },
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "suggestedDelayMs": 0,
+      "isDefaultMic": false,
+      "pinned": true,
+      "sourcesCount": 0,
+      "warning": null,
+      "rateNote": null
+    },
+    {
+      "id": "A2",
+      "kind": "hardware",
+      "alias": "Caixas",
+      "label": "A2 · Caixas",
+      "device": {
+        "pwName": "alsa_output.pci-0000_04_00.6.analog-stereo",
+        "name": "Family 17h/19h HD Audio Controller Estéreo analógico",
+        "bluetooth": false,
+        "profile": null,
+        "rate": null,
+        "latencyMs": 21.3
+      },
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "suggestedDelayMs": 150,
+      "isDefaultMic": false,
+      "pinned": true,
+      "sourcesCount": 0,
+      "warning": null,
+      "rateNote": null
+    },
+    {
+      "id": "B2",
+      "kind": "virtual",
+      "alias": "Chamada",
+      "label": "B2 · Chamada",
+      "device": null,
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "delayMs": 0,
+      "suggestedDelayMs": null,
+      "isDefaultMic": true,
+      "pinned": true,
+      "sourcesCount": 1,
+      "warning": null,
+      "rateNote": null
+    }
+  ],
+  "order": {
+    "inputs": [
+      "system",
+      "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-fallback",
+      "alsa_input.pci-0000_04_00.6.analog-stereo"
+    ],
+    "apps": [
+      "app:Google Chrome"
+    ],
+    "buses": [
+      "A1",
+      "A2",
+      "B2"
+    ]
+  }
+}

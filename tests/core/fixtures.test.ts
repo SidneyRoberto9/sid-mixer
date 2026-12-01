@@ -11,7 +11,7 @@ const TOP = "version pipewire firstRun isDefaultOutput gnomeOutputName defaultMi
 const SOURCE =
   "id kind group name originalName detail pwName connected muted volumeDb routes pinned hidden rememberRoutes rateNote"
 const BUS =
-  "id kind alias label device connected muted volumeDb delayMs suggestedDelayMs isDefaultMic pinned sourcesCount warning"
+  "id kind alias label device connected muted volumeDb delayMs suggestedDelayMs isDefaultMic pinned sourcesCount warning rateNote"
 const keys = (list: string): string[] => list.split(" ").sort()
 
 test("there is at least one state-*.json fixture", () => {

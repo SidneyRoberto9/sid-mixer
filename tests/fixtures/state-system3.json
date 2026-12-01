@@ -123,7 +123,8 @@
       "isDefaultMic": false,
       "pinned": true,
       "sourcesCount": 1,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "A2",
@@ -146,7 +147,8 @@
       "isDefaultMic": false,
       "pinned": true,
       "sourcesCount": 1,
-      "warning": null
+      "warning": null,
+      "rateNote": "44,1 kHz → 48 kHz"
     },
     {
       "id": "A3",
@@ -172,7 +174,8 @@
       "warning": {
         "kind": "hfp",
         "byApp": "Discord"
-      }
+      },
+      "rateNote": null
     },
     {
       "id": "B1",
@@ -188,7 +191,8 @@
       "isDefaultMic": true,
       "pinned": true,
       "sourcesCount": 1,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     }
   ],
   "order": {

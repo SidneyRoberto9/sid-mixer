@@ -146,6 +146,7 @@ const createBus = (kind: BusKind, devicePwName: string, alias: string): string =
     pinned: false,
     sourcesCount: 0,
     warning: null,
+    rateNote: null,
   }
   setAlias(bus, alias)
   state.buses.push(bus)

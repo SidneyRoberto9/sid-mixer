@@ -154,6 +154,7 @@ export type StateBus = {
   pinned: boolean
   sourcesCount: number
   warning: BusWarning | null
+  rateNote: string | null
 }
 
 export type PipewireStatus = {

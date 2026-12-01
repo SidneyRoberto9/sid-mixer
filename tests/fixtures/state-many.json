@@ -555,7 +555,8 @@
       "isDefaultMic": false,
       "pinned": true,
       "sourcesCount": 6,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "A2",
@@ -578,7 +579,8 @@
       "isDefaultMic": false,
       "pinned": true,
       "sourcesCount": 3,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "A3",
@@ -601,7 +603,8 @@
       "isDefaultMic": false,
       "pinned": false,
       "sourcesCount": 1,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "B1",
@@ -617,7 +620,8 @@
       "isDefaultMic": false,
       "pinned": true,
       "sourcesCount": 5,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "B2",
@@ -633,7 +637,8 @@
       "isDefaultMic": true,
       "pinned": true,
       "sourcesCount": 2,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "B3",
@@ -649,7 +654,8 @@
       "isDefaultMic": false,
       "pinned": false,
       "sourcesCount": 1,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "B4",
@@ -665,7 +671,8 @@
       "isDefaultMic": false,
       "pinned": false,
       "sourcesCount": 1,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     },
     {
       "id": "B5",
@@ -681,7 +688,8 @@
       "isDefaultMic": false,
       "pinned": false,
       "sourcesCount": 0,
-      "warning": null
+      "warning": null,
+      "rateNote": null
     }
   ],
   "order": {
