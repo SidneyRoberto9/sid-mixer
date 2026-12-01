@@ -237,6 +237,8 @@ const BEEP_HZ = 1000
 const BEEP_PEAK = 0.2
 const BEEP_FADE_MS = 10
 
+let beepWritten = false
+
 const beepWav = (): Uint8Array => {
   const frames = (BEEP_RATE * BEEP_MS) / 1000
   const fade = (BEEP_RATE * BEEP_FADE_MS) / 1000
@@ -272,7 +274,10 @@ const beepWav = (): Uint8Array => {
 // carry BEEP_APP_NAME: core knows them, keeps their links into the bus sinks and does not show them as an app.
 export const playTestBeep = async (targets: string[]): Promise<Result[]> => {
   const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), "sid-mixer-beep.wav"])
-  GLib.file_set_contents(path, beepWav())
+  if (!beepWritten) {
+    GLib.file_set_contents(path, beepWav())
+    beepWritten = true
+  }
   const props = `{ application.name=${spaJsonString(BEEP_APP_NAME)} }`
   return Promise.all(targets.map((target) => run(["pw-play", "--target", target, "-P", props, path])))
 }
