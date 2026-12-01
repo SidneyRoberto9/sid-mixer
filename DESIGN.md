@@ -74,9 +74,12 @@ No logo yet.
 - 2026-12-01 — 2.10: below 1100 px the bus sidebar collapses to a 72 px rail (BusRailItem: code + mini VU; click opens the full sidebar as an overlay); window minimum 640×600. Bluetooth falling to call profile (A2DP→HFP) gets a warning on that bus offering another mic. Sample-rate mismatch is info only (PipeWire resamples). First run offers "Criar A1 com <saída atual>", which also makes sid-mixer the default output and routes Som do sistema → A1.
 - 2026-12-01 — Clickable prototype on page "Telas" (start: 1.1 popover): Abrir mixer → window; gear → Preferências; Novo barramento → dialog; A1 ··· → menu → Ajustar atraso; B2 ··· → menu → Remover; Esc closes overlays; window ✕ goes back. Modals live on page "Protótipo · modais".
 - 2026-12-01 — Screens on Doop page "Telas": 1.1 popover (default, first time, PipeWire down, states sheet), 2.1 window (default, no buses, many, PipeWire down, states sheet), 2.2 new-bus dialog states, 2.3 remove confirmation.
+- 2026-12-01 — GNOME's volume keys and Settings move Som do sistema (it is the default output) and its fader follows them: the daemon adopts that node's volume and mute into the config and pushes the saved ones only to a new node or after a change made in sid-mixer. Volume keys driving a bus stays declined.
+- 2026-12-01 — The test beep plays into every connected physical bus (its `sid-mixer.<A*>` sink), so delay and bus volume are heard; the default output is only taken while at least one physical bus is connected.
 
 ## Open questions
 - Per-source EQ, pan or effects (noise suppression for the mic)? Out of scope until asked.
 - Volume keys controlling a bus, and A1 following the output chosen in GNOME Settings — declined for now.
 - Light theme ever needed? (assumed no)
 - Product name: "sid-mixer" is the folder name (assumed).
+- Level meters are recording streams to GNOME: the top-bar microphone indicator shows while the window or popover is open (checked on GNOME 46; `node.passive`, `stream.monitor` do not change it). Hiding it needs a borrowed `application.id`, which would also hide real microphone access: not done.
