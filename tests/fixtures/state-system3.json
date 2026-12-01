@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "pipewire": {
+    "connected": true,
+    "version": "1.2.7",
+    "rate": 48000,
+    "disconnectedSince": null
+  },
+  "firstRun": false,
+  "isDefaultOutput": true,
+  "gnomeOutputName": "HyperX Cloud II",
+  "defaultMicBus": "B1",
+  "autostart": true,
+  "sources": [
+    {
+      "id": "system",
+      "kind": "system",
+      "group": "inputs",
+      "name": "Som do sistema",
+      "originalName": "Som do sistema",
+      "detail": "tudo que usa a saída padrão",
+      "pwName": "sid-mixer.system",
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "routes": {
+        "A1": "on",
+        "A2": "on",
+        "A3": "on",
+        "B1": "off"
+      },
+      "pinned": true,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    },
+    {
+      "id": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
+      "kind": "mic",
+      "group": "inputs",
+      "name": "Microfone Blue Yeti",
+      "originalName": "Microfone Blue Yeti",
+      "detail": "USB · entrada",
+      "pwName": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
+      "connected": true,
+      "muted": false,
+      "volumeDb": -6,
+      "routes": {
+        "A1": "off",
+        "A2": "off",
+        "A3": "off",
+        "B1": "on"
+      },
+      "pinned": true,
+      "hidden": false,
+      "rememberRoutes": false,
+      "rateNote": "44,1 kHz → 48 kHz"
+    },
+    {
+      "id": "app:Discord",
+      "kind": "app",
+      "group": "apps",
+      "name": "Discord",
+      "originalName": "Discord",
+      "detail": "voz · 3 na call",
+      "pwName": "WEBRTC VoiceEngine",
+      "connected": true,
+      "muted": false,
+      "volumeDb": -9.5,
+      "routes": {
+        "A1": "on",
+        "A2": "off",
+        "A3": "off",
+        "B1": "off"
+      },
+      "pinned": false,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    },
+    {
+      "id": "app:Spotify",
+      "kind": "app",
+      "group": "apps",
+      "name": "Spotify",
+      "originalName": "Spotify",
+      "detail": "Radiohead — Reckoner",
+      "pwName": "spotify",
+      "connected": true,
+      "muted": false,
+      "volumeDb": -6,
+      "routes": {
+        "A1": "off",
+        "A2": "on",
+        "A3": "on",
+        "B1": "off"
+      },
+      "pinned": false,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    }
+  ],
+  "buses": [
+    {
+      "id": "A1",
+      "kind": "hardware",
+      "alias": "Fone",
+      "label": "A1 · Fone",
+      "device": {
+        "pwName": "alsa_output.usb-Kingston_HyperX_Cloud_II-00.analog-stereo",
+        "name": "HyperX Cloud II",
+        "bluetooth": false,
+        "profile": null,
+        "rate": 48000,
+        "latencyMs": 12
+      },
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "delayMs": 220,
+      "suggestedDelayMs": 220,
+      "isDefaultMic": false,
+      "pinned": true,
+      "sourcesCount": 1,
+      "warning": null
+    },
+    {
+      "id": "A2",
+      "kind": "hardware",
+      "alias": "Caixinha",
+      "label": "A2 · Caixinha",
+      "device": {
+        "pwName": "bluez_output.4C_87_5D_11_22_33.1",
+        "name": "JBL Go 3",
+        "bluetooth": true,
+        "profile": "a2dp",
+        "rate": 44100,
+        "latencyMs": 192
+      },
+      "connected": true,
+      "muted": false,
+      "volumeDb": -6,
+      "delayMs": 40,
+      "suggestedDelayMs": 40,
+      "isDefaultMic": false,
+      "pinned": true,
+      "sourcesCount": 1,
+      "warning": null
+    },
+    {
+      "id": "A3",
+      "kind": "hardware",
+      "alias": "Fone 2",
+      "label": "A3 · Fone 2",
+      "device": {
+        "pwName": "bluez_output.38_18_4C_AA_BB_CC.1",
+        "name": "Sony WH-1000XM4",
+        "bluetooth": true,
+        "profile": "hfp",
+        "rate": 48000,
+        "latencyMs": 232
+      },
+      "connected": true,
+      "muted": false,
+      "volumeDb": -10,
+      "delayMs": 0,
+      "suggestedDelayMs": 0,
+      "isDefaultMic": false,
+      "pinned": true,
+      "sourcesCount": 1,
+      "warning": {
+        "kind": "hfp",
+        "byApp": "Discord"
+      }
+    },
+    {
+      "id": "B1",
+      "kind": "virtual",
+      "alias": "Chamada",
+      "label": "B1 · Chamada",
+      "device": null,
+      "connected": true,
+      "muted": false,
+      "volumeDb": -6,
+      "delayMs": 0,
+      "suggestedDelayMs": null,
+      "isDefaultMic": true,
+      "pinned": true,
+      "sourcesCount": 1,
+      "warning": null
+    }
+  ],
+  "order": {
+    "inputs": [
+      "system",
+      "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo"
+    ],
+    "apps": [
+      "app:Discord",
+      "app:Spotify"
+    ],
+    "buses": [
+      "A1",
+      "A2",
+      "A3",
+      "B1"
+    ]
+  }
+}

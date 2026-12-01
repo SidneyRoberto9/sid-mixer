@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "pipewire": {
+    "connected": true,
+    "version": "1.2.7",
+    "rate": 48000,
+    "disconnectedSince": null
+  },
+  "firstRun": true,
+  "isDefaultOutput": false,
+  "gnomeOutputName": "HyperX Cloud II",
+  "defaultMicBus": null,
+  "autostart": true,
+  "sources": [
+    {
+      "id": "system",
+      "kind": "system",
+      "group": "inputs",
+      "name": "Som do sistema",
+      "originalName": "Som do sistema",
+      "detail": "saída padrão do GNOME",
+      "pwName": "sid-mixer.system",
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "routes": {},
+      "pinned": true,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    },
+    {
+      "id": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
+      "kind": "mic",
+      "group": "inputs",
+      "name": "Microfone Blue Yeti",
+      "originalName": "Microfone Blue Yeti",
+      "detail": "USB · entrada",
+      "pwName": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
+      "connected": true,
+      "muted": false,
+      "volumeDb": -6,
+      "routes": {},
+      "pinned": true,
+      "hidden": false,
+      "rememberRoutes": false,
+      "rateNote": null
+    },
+    {
+      "id": "app:Firefox",
+      "kind": "app",
+      "group": "apps",
+      "name": "Firefox",
+      "originalName": "Firefox",
+      "detail": "YouTube · reproduzindo",
+      "pwName": "Firefox",
+      "connected": true,
+      "muted": false,
+      "volumeDb": 0,
+      "routes": {},
+      "pinned": false,
+      "hidden": false,
+      "rememberRoutes": true,
+      "rateNote": null
+    }
+  ],
+  "buses": [],
+  "order": {
+    "inputs": [
+      "system",
+      "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo"
+    ],
+    "apps": [
+      "app:Firefox"
+    ],
+    "buses": []
+  }
+}

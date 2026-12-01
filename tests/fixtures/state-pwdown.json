@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "pipewire": {
+    "connected": false,
+    "version": null,
+    "rate": null,
+    "disconnectedSince": "2026-12-01T14:38:00-03:00"
+  },
+  "firstRun": false,
+  "isDefaultOutput": false,
+  "gnomeOutputName": null,
+  "defaultMicBus": null,
+  "autostart": true,
+  "sources": [],
+  "buses": [],
+  "order": {
+    "inputs": [],
+    "apps": [],
+    "buses": []
+  }
+}
