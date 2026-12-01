@@ -1,7 +1,7 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import { applyBatch, type RawObject, syncMetadata } from "../core/pwview.js"
-import { dbToLinear, spaJsonString } from "../core/spa.js"
+import { percentToWpctl, spaJsonString } from "../core/spa.js"
 import { BEEP_APP_NAME } from "../core/types.js"
 import { type Result, run } from "./exec.js"
 
@@ -202,10 +202,8 @@ export const pwUnlink = (linkId: number): Promise<Result> => run(["pw-link", "-d
 // Removes a node another client created; its pw-loopback exits with it.
 export const pwDestroy = (nodeId: number): Promise<Result> => run(["pw-cli", "destroy", String(nodeId)])
 
-// wpctl volumes are cubic: the node ends up with channelVolumes = value^3. The state contract
-// talks amplitude dB (what pw-dump reports), so the wpctl value is the cube root of the amplitude.
-export const wpctlVolume = (nodeId: number, db: number | null): Promise<Result> =>
-  run(["wpctl", "set-volume", String(nodeId), (dbToLinear(db) ** (1 / 3)).toFixed(4)])
+export const wpctlVolume = (nodeId: number, percent: number): Promise<Result> =>
+  run(["wpctl", "set-volume", String(nodeId), percentToWpctl(percent).toFixed(2)])
 
 export const wpctlMute = (nodeId: number, muted: boolean): Promise<Result> =>
   run(["wpctl", "set-mute", String(nodeId), muted ? "1" : "0"])

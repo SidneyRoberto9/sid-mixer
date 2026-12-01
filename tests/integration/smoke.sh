@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# Integration smoke test for sid-mixerd. Runs on a real GNOME 46 desktop session:
-#   rsync the repo there, `npm run build` output (dist/) included, then: bash tests/integration/smoke.sh
-#
-# Safety: the daemon runs on a throw-away session bus (dbus-run-session) with a throw-away config dir.
-# The GNOME default output/mic are recorded first and checked again at the end (and restored by the trap
-# if a step dies half way). Sound only ever goes through the analog sink, the fake device, or the
-# current default sink at the same volume it already had.
-#
-# Override: SMOKE_SINK=<pwName of the hardware sink used as bus A1>, SMOKE_DEFAULTS=0 to skip the part
-# that makes sid-mixer the GNOME default output/mic, SMOKE_CONFIG=<throw-away config dir> (deleted by the test).
+# Integration smoke test for sid-mixerd on GNOME 46. Build with npm run build and copy dist/ with the repo.
+# Run against a private PipeWire, WirePlumber and pipewire-pulse with null sinks, on a throw-away session bus:
+#   PIPEWIRE_RUNTIME_DIR=/path/to/private-runtime PULSE_SERVER=unix:/path/to/private-runtime/pulse/native \
+#     SMOKE_SINK=smoke-null-a SMOKE_CONFIG=/path/to/throw-away-config bash tests/integration/smoke.sh
+# Keep the desktop XDG_RUNTIME_DIR (e.g. /run/user/1000). Use a different null sink as the private default
+# output to exercise the default-handoff tests, or set SMOKE_DEFAULTS=0 to skip them. SMOKE_CONFIG is deleted.
 set -euo pipefail
 
 if [ -z "${SID_SMOKE_INNER:-}" ]; then
@@ -20,15 +16,27 @@ DAEMON="$ROOT/dist/src/daemon/main.js"
 PROBE="$ROOT/tests/integration/levels-probe.js"
 BUS=io.github.sidneyroberto9.SidMixer
 OBJ=/io/github/sidneyroberto9/SidMixer
-SINK=${SMOKE_SINK:-alsa_output.pci-0000_04_00.6.analog-stereo}
+SINK=${SMOKE_SINK:?set SMOKE_SINK to a null sink in the private PipeWire}
 FAKE=smoke-fake-sink
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+: "${PIPEWIRE_RUNTIME_DIR:?set PIPEWIRE_RUNTIME_DIR to the private PipeWire runtime}"
+: "${PULSE_SERVER:?set PULSE_SERVER to the private PulseAudio socket}"
+PRIVATE_RUNTIME=$(realpath -e -- "$PIPEWIRE_RUNTIME_DIR")
+PULSE_SOCKET="$PRIVATE_RUNTIME/pulse/native"
+if [ "$PRIVATE_RUNTIME" = "$(realpath -- "$XDG_RUNTIME_DIR")" ] ||
+   [ "$PULSE_SERVER" != "unix:$PULSE_SOCKET" ] || [ ! -S "$PULSE_SOCKET" ] ||
+   [ ! -S "$PRIVATE_RUNTIME/pipewire-0" ]; then
+  echo "Smoke requires private PipeWire and PulseAudio sockets in PIPEWIRE_RUNTIME_DIR" >&2
+  exit 1
+fi
+export PIPEWIRE_RUNTIME_DIR="$PRIVATE_RUNTIME" PIPEWIRE_REMOTE=pipewire-0
 export XDG_CONFIG_HOME=${SMOKE_CONFIG:-/tmp/sid-mixer-test-config} # throw-away: removed before and after the run
 LOG=/tmp/sid-mixer-smoke-daemon.log
 DPID=""
 DGROUP="" # the daemon's process group (it is its own leader); cleanup signals this group only
 FPID=""
 EXTRA=""
+PROBE_PID=""
 STORM=""
 
 # ---------- helpers ----------
@@ -69,7 +77,7 @@ links_between() {
 prop() { # prop <node.name> <jq path under .info.props>
   pw-dump | jq -r --arg n "$1" "[.[]|select(.type==\"PipeWire:Interface:Node\")|select(.info.props[\"node.name\"]==\$n)][0].info.props[\"$2\"]"
 }
-chan_vol() { pw-dump | jq --arg n "$1" '[.[]|select(.type=="PipeWire:Interface:Node")|select(.info.props["node.name"]==$n)][0].info.params.Props[0].channelVolumes[0]'; }
+volume_is() { eq "$(LC_ALL=C wpctl get-volume "$(node_id "$1")" | awk '{print $2}')" "$2"; }
 chan_mute() { pw-dump | jq --arg n "$1" '[.[]|select(.type=="PipeWire:Interface:Node")|select(.info.props["node.name"]==$n)][0].info.params.Props[0].mute'; }
 meta_of() { # meta_of <metadata key>: name stored in the "default" metadata
   pw-dump | jq -r --arg k "$1" '.[]|select(.type=="PipeWire:Interface:Metadata" and .props["metadata.name"]=="default")|.metadata[]|select(.key==$k)|.value.name'
@@ -188,7 +196,7 @@ cleanup() {
   [ -n "$EXTRA" ] && kill "$EXTRA" 2>/dev/null
   [ -n "$FPID" ] && kill "$FPID" 2>/dev/null
   bind_storm_end
-  pkill -f -- 'levels-probe.js' 2>/dev/null
+  [ -n "$PROBE_PID" ] && kill "$PROBE_PID" 2>/dev/null && wait "$PROBE_PID" 2>/dev/null
   # Whatever the daemon left behind (its loopbacks, pw-dump) is in its own process group. Never pkill by name: that
   # would also hit another sid-mixerd running in the same PipeWire.
   [ -n "$DGROUP" ] && kill -TERM -- "-$DGROUP" 2>/dev/null
@@ -231,13 +239,16 @@ start_daemon
 wait_until 10 "sid-mixer.system exists once" count_is sid-mixer.system 1
 eq "$(sj '.pipewire.version')" 1.0.5 || echo "note: pipewire.version is $(sj '.pipewire.version')"
 
-step "CreateBus hardware (analog) and virtual"
+step "CreateBus uses the current volume of the hardware sink"
+SINK_ID=$(node_id "$SINK")
+wpctl set-volume "$SINK_ID" 0.45
 eq "$(gcall CreateBus hardware "$(str "$SINK")" Caixas)" "('A1',)" || fail "CreateBus hardware did not return A1"
 eq "$(gcall CreateBus virtual "''" Chamada)" "('B1',)" || fail "CreateBus virtual did not return B1"
 for n in sid-mixer.system sid-mixer.system.out sid-mixer.A1 sid-mixer.A1.out sid-mixer.B1 sid-mixer.B1.out; do
   wait_until 10 "$n exists once" count_is "$n" 1
 done
-wait_until 10 "A1.out is linked to the analog sink by WirePlumber" links_ge sid-mixer.A1.out "$SINK" 1
+wait_until 10 "A1.out is linked to the device by WirePlumber" links_ge sid-mixer.A1.out "$SINK" 1
+wait_until 10 "A1 initially follows the device at 45%" state_is '.buses[]|select(.id=="A1").volume' 45
 
 step "names with quotes, = and emoji reach pw-loopback intact"
 NAME='Fone "pro" = 1 ção 🎧'
@@ -253,56 +264,66 @@ wait_until 10 "2 links sid-mixer.system.out -> sid-mixer.A1" links_ge sid-mixer.
 echo "-- pw-link -l | grep sid-mixer"
 pw-link -l | grep sid-mixer | head -n 20
 
-step "volume and mute reach the node (amplitude dB, not cubic)"
-gcall SetVolume A1 -6.0 >/dev/null
-wait_until 10 "A1 channelVolumes ~ 0.501" eval 'float_between "$(chan_vol sid-mixer.A1)" 0.49 0.51'
-gcall SetVolume A1 6.0 >/dev/null
-wait_until 10 "A1 channelVolumes ~ 1.995" eval 'float_between "$(chan_vol sid-mixer.A1)" 1.98 2.01'
-gcall SetVolume A1 0.0 >/dev/null
-wait_until 10 "A1 back to 1.0" eval 'float_between "$(chan_vol sid-mixer.A1)" 0.99 1.01'
+step "hardware fader controls the device while its loopback stays at unity"
+gcall SetVolume A1 60 >/dev/null
+wait_until 10 "the device is at 60%" volume_is "$SINK" 0.60
+volume_is sid-mixer.A1 1.00 || fail "A1 loopback volume changed"
+wait_until 10 "A1 state is at 60%" state_is '.buses[]|select(.id=="A1").volume' 60
+if msg=$(gcall SetVolume A1 151 2>&1); then
+  fail "SetVolume accepted 151%"
+fi
+grep -qF 'O volume vai de 0% a 150%' <<<"$msg" || fail "SetVolume 151 error text: $msg"
+
 gcall SetMute A1 true >/dev/null
-wait_until 10 "A1 muted" mute_is sid-mixer.A1 true
+wait_until 10 "the device is muted" mute_is "$SINK" true
+mute_is sid-mixer.A1 false || fail "A1 loopback was muted"
 gcall SetMute A1 false >/dev/null
-wait_until 10 "A1 unmuted" mute_is sid-mixer.A1 false
+wait_until 10 "the device is unmuted" mute_is "$SINK" false
 
-step "fast fader and mute changes (<1 s apart) end in the last value"
-for db in -30.0 -24.0 -18.0 -12.0 -7.0; do
-  gcall SetVolume A1 "$db" >/dev/null
-  sleep 0.1
-done
-wait_until 10 "A1 ends at -7 dB (0.447)" eval 'float_between "$(chan_vol sid-mixer.A1)" 0.43 0.46'
-for m in true false true false true; do
-  gcall SetMute A1 "$m" >/dev/null
-  sleep 0.1
-done
-wait_until 10 "A1 ends muted" mute_is sid-mixer.A1 true
-for m in false true false; do
-  gcall SetMute A1 "$m" >/dev/null
-  sleep 0.1
-done
-wait_until 10 "A1 ends unmuted" mute_is sid-mixer.A1 false
-gcall SetVolume A1 0.0 >/dev/null
-wait_until 10 "A1 back to 1.0" eval 'float_between "$(chan_vol sid-mixer.A1)" 0.99 1.01'
+step "hardware changes from wpctl reach state and persisted config"
+wpctl set-volume "$SINK_ID" 0.72
+wpctl set-mute "$SINK_ID" 1
+wait_until 10 "A1 adopts 72%" state_is '.buses[]|select(.id=="A1").volume' 72
+wait_until 10 "A1 adopts the device mute" state_is '.buses[]|select(.id=="A1").muted' true
+hardware_saved() {
+  jq -e '.buses[] | select(.id=="A1") | .volume == 72 and .muted' "$XDG_CONFIG_HOME/sid-mixer/config.json"
+}
+wait_until 10 "A1 persists the device controls" hardware_saved
+volume_is "$SINK" 0.72 || fail "the daemon reverted the outside volume"
+volume_is sid-mixer.A1 1.00 || fail "A1 loopback volume changed"
+mute_is sid-mixer.A1 false || fail "A1 loopback was muted"
+gcall SetMute A1 false >/dev/null
 
-step "Som do sistema: our fader lands, a change from outside (GNOME volume keys) is adopted and never reverted"
-for db in -20.0 -14.0 -9.0 -6.0; do
-  gcall SetVolume system "$db" >/dev/null
-  sleep 0.1
+step "virtual fader controls its loopback sink"
+gcall SetVolume B1 50 >/dev/null
+wait_until 10 "B1 loopback is at 50%" volume_is sid-mixer.B1 0.50
+gcall SetVolume B1 100 >/dev/null
+
+step "fast fader changes (<1 s apart) reach the device and finish at 150%"
+for percent in 0 20 40 100 150; do
+  gcall SetVolume A1 "$percent" >/dev/null
+  volume_is "$SINK" "$(awk -v percent="$percent" 'BEGIN{printf "%.2f", percent/100}')" ||
+    fail "A1 did not immediately reach $percent%"
+  sleep 0.05
 done
-wait_until 10 "system ends at -6 dB (0.501)" eval 'float_between "$(chan_vol sid-mixer.system)" 0.49 0.51'
-sleep 1
-pactl set-sink-volume sid-mixer.system 50% # what the volume keys do: amplitude 0.5^3 = 0.125 = -18 dB
-wait_until 10 "the state adopts the outside volume" eval 'float_between "$(sj ".sources[]|select(.id==\"system\").volumeDb")" -19 -17'
-sleep 4
-float_between "$(chan_vol sid-mixer.system)" 0.11 0.14 || fail "the daemon reverted the outside volume: $(chan_vol sid-mixer.system)"
+volume_is sid-mixer.A1 1.00 || fail "A1 loopback volume changed"
+gcall SetVolume A1 100 >/dev/null
+
+step "Som do sistema: our fader lands and the outside changes are adopted"
+for percent in 40 50 60 80; do
+  gcall SetVolume system "$percent" >/dev/null
+  sleep 0.05
+done
+wait_until 10 "system ends at 80%" volume_is sid-mixer.system 0.80
+pactl set-sink-volume sid-mixer.system 50%
+wait_until 10 "the state adopts the outside volume" state_is '.sources[]|select(.id=="system").volume' 50
+volume_is sid-mixer.system 0.50 || fail "the daemon reverted the outside system volume"
 pactl set-sink-mute sid-mixer.system 1
 wait_until 10 "the state adopts the outside mute" state_is '.sources[]|select(.id=="system").muted' true
-sleep 3
-mute_is sid-mixer.system true || fail "the daemon reverted the outside mute"
 gcall SetMute system false >/dev/null
 wait_until 10 "system unmuted from our side" mute_is sid-mixer.system false
-gcall SetVolume system 0.0 >/dev/null
-wait_until 10 "system back to 1.0" eval 'float_between "$(chan_vol sid-mixer.system)" 0.99 1.01'
+gcall SetVolume system 100 >/dev/null
+wait_until 10 "system back to 100%" volume_is sid-mixer.system 1.00
 
 step "a link from a sid-mixer output into a sid-mixer sink is cut again (feedback guard)"
 pw-link "$(first_port sid-mixer.A1.out output)" "$(first_port sid-mixer.system input)" || fail "could not create the feedback link"
@@ -361,7 +382,7 @@ step "Levels reach a subscriber while it lives, and stop when it dies"
 gcall SetRoute system A1 false >/dev/null
 wait_until 10 "system unlinked from A1 (the beep must stay silent)" links_eq sid-mixer.system.out sid-mixer.A1 0
 STREAMS_BEFORE=$(pw-dump | jq '[.[]|select(.info.props["media.class"]=="Stream/Input/Audio")]|length')
-gcall SetVolume A1 -20.0 >/dev/null # the beep plays through A1 into the analog sink: keep it quiet
+gcall SetVolume A1 46 >/dev/null # the beep plays through A1 into the analog sink: keep it quiet
 (sleep 1 && gcall PlayTestBeep >/dev/null) &
 EXTRA=$!
 PEAKS=$(gjs -m "$PROBE" 5)
@@ -369,7 +390,7 @@ wait "$EXTRA" || true
 EXTRA=""
 echo "peaks: $PEAKS"
 float_between "$(jq '.A1 // -120' <<<"$PEAKS")" -90 0 || fail "no level on A1 after the beep: $PEAKS"
-gcall SetVolume A1 0.0 >/dev/null
+gcall SetVolume A1 100 >/dev/null
 wait_until 10 "meters torn down after the subscriber died" eval \
   '[ "$(pw-dump | jq "[.[]|select(.info.props[\"media.class\"]==\"Stream/Input/Audio\")]|length")" = "'"$STREAMS_BEFORE"'" ]'
 
@@ -380,7 +401,7 @@ eq "$(gcall CreateBus hardware "$(str "$FAKE")" Fake)" "('A2',)" || fail "Create
 gcall SetRoute system A2 true >/dev/null
 wait_until 10 "A2 fed" links_ge sid-mixer.system.out sid-mixer.A2 2
 step "PlayTestBeep plays into every connected hardware bus"
-gcall SetVolume A1 -20.0 >/dev/null
+gcall SetVolume A1 46 >/dev/null
 : >/tmp/sid-mixer-smoke-beep.txt
 (for _ in $(seq 80); do pgrep -af 'pw-play --target sid-mixer\.' >>/tmp/sid-mixer-smoke-beep.txt || true; sleep 0.02; done) &
 EXTRA=$!
@@ -390,7 +411,7 @@ EXTRA=""
 grep -q -- '--target sid-mixer.A1 ' /tmp/sid-mixer-smoke-beep.txt || fail "the beep did not play into sid-mixer.A1: $(sort -u /tmp/sid-mixer-smoke-beep.txt)"
 grep -q -- '--target sid-mixer.A2 ' /tmp/sid-mixer-smoke-beep.txt || fail "the beep did not play into sid-mixer.A2: $(sort -u /tmp/sid-mixer-smoke-beep.txt)"
 grep -q -- '--target sid-mixer.system' /tmp/sid-mixer-smoke-beep.txt && fail "the beep went through sid-mixer.system"
-gcall SetVolume A1 0.0 >/dev/null
+gcall SetVolume A1 100 >/dev/null
 unplug_fake
 wait_until 10 "A2 reported disconnected" state_is '.buses[]|select(.id=="A2").connected' false
 eq "$(sj '.sources[]|select(.id=="system").routes.A2')" disabled || fail "route to A2 not disabled"
@@ -464,6 +485,7 @@ if [ "${SMOKE_DEFAULTS:-1}" = 1 ]; then
   tap_links_ge smoke-app 1 || fail "the level meter tap vanished: the test did not exercise the tapped case"
   kill "$PROBE_PID" 2>/dev/null || true
   wait "$PROBE_PID" 2>/dev/null || true
+  PROBE_PID=""
   kill "$EXTRA"
   wait "$EXTRA" 2>/dev/null || true
   EXTRA=""
@@ -546,7 +568,7 @@ grep -qF 'Conecte uma saída física antes de usar o sid-mixer como padrão' <<<
 default_is sink "$ORIG_sink" || fail "FirstRunSetup moved the default sink"
 msg=$(gcall CreateBus wireless "''" x 2>&1 || true)
 grep -qF 'Tipo de barramento inválido' <<<"$msg" || fail "CreateBus with a bad kind: $msg"
-msg=$(gcall SetVolume "$(str sid-mixer.system)" 0.0 2>&1 || true)
+msg=$(gcall SetVolume "$(str sid-mixer.system)" 100 2>&1 || true)
 grep -qF 'Fonte inexistente' <<<"$msg" || fail "SetVolume on a node name: $msg"
 msg=$(gcall SetMute A9 true 2>&1 || true)
 grep -qF 'Barramento inexistente' <<<"$msg" || fail "SetMute on an unknown bus: $msg"

@@ -15,12 +15,14 @@ import {
   setSourceFlag,
   setVolume,
 } from "../core/config.js"
+import { LatestWrites } from "../core/latest-writes.js"
 import {
-  APP_PREFIX,
+  adoptHardwareBuses,
   adoptSystemOutput,
   appSourceId,
   beepTargets,
   busNodeName,
+  type ControlField,
   captureStreams,
   isBusConnected,
   nodeByName,
@@ -29,7 +31,7 @@ import {
   SYSTEM_ID,
   SYSTEM_NODE,
   SYSTEM_OUT_NODE,
-  VOLUME_TOLERANCE_DB,
+  volumeNodes,
 } from "../core/planner.js"
 import { parseGraph } from "../core/pwgraph.js"
 import { buildState, defaultMicNode, gnomeOutput, resolveDefaultMic, sourceExists } from "../core/state.js"
@@ -64,7 +66,7 @@ import type { Store } from "./store.js"
 
 const SETTLE_MS = 1000
 const READY_TIMEOUT_MS = 4000
-// After the person moves Som do sistema's fader or mute, the node is not adopted back for this long.
+// Allow the monitor time to acknowledge writes to controls shared with GNOME.
 const PUSH_MS = 3000
 
 const SYSTEM_NOT_READY = "O som do sistema do sid-mixer ainda está iniciando. Tente de novo em instantes."
@@ -87,11 +89,8 @@ export type MixerOutput = {
   error: (targetId: string, message: string) => void
 }
 
-// undefined = leave the node as it is
-type Want = { db: number | null | undefined; muted: boolean | undefined }
-
-const sameDb = (actual: number | null, want: number | null): boolean =>
-  want === null ? actual === null : actual !== null && Math.abs(actual - want) <= VOLUME_TOLERANCE_DB
+type ControlWrite = { field: "volume"; value: number } | { field: "muted"; value: boolean }
+type ControlPush = { nodeId: number; generation: number | null; until: number }
 
 // A hardware bus whose device is present: only then does sound still come out once sid-mixer is GNOME's default.
 const hasConnectedHardware = (cfg: Config, graph: Graph): boolean =>
@@ -105,7 +104,9 @@ export class Mixer {
   private lastGraph: Graph = parseGraph([])
   private stopping = false
   private systemSeen = -1
-  private systemPushUntil = 0
+  private graphGeneration = 0
+  private readonly controlPushes = new Map<string, ControlPush>()
+  private readonly controlWrites = new LatestWrites()
   private version: string | null = null
   private connected = false
   private disconnectedSince: string | null = null
@@ -150,6 +151,7 @@ export class Mixer {
     this.monitor.stop()
     this.meter.shutdown()
     await this.running
+    await this.controlWrites.settled()
     await this.restoreOutput()
     await this.restoreMic()
     await this.loops.stopAll(true)
@@ -211,18 +213,19 @@ export class Mixer {
     await this.commit(setRoute(this.cfg, sourceId, busId, on))
   }
 
-  async setVolume(targetId: string, db: number): Promise<void> {
+  async setVolume(targetId: string, percent: number): Promise<void> {
+    this.assertLive()
+    const next = setVolume(this.cfg, targetId, percent)
     this.requireTarget(targetId)
-    const next = setVolume(this.cfg, targetId, db)
-    this.pushSystem(targetId)
-    await this.commit(next)
+    this.store.set(next)
+    await this.writeControl(targetId, { field: "volume", value: percent })
   }
 
   async setMute(targetId: string, muted: boolean): Promise<void> {
+    this.assertLive()
     this.requireTarget(targetId)
-    const next = setMute(this.cfg, targetId, muted)
-    this.pushSystem(targetId)
-    await this.commit(next)
+    this.store.set(setMute(this.cfg, targetId, muted))
+    await this.writeControl(targetId, { field: "muted", value: muted })
   }
 
   async createBus(kind: BusKind, devicePwName: string, alias: string): Promise<string> {
@@ -387,6 +390,7 @@ export class Mixer {
       return
     }
     this.graph = parseGraph(snapshot.objects)
+    this.graphGeneration++
     this.lastGraph = this.graph
     this.version = snapshot.version
     this.connected = true
@@ -405,6 +409,8 @@ export class Mixer {
     this.assertedOutput = false
     this.assertedMic = false
     this.systemSeen = -1
+    this.controlPushes.clear()
+    this.lastSet.clear()
     this.loops.stopAll()
     this.publish()
   }
@@ -427,13 +433,6 @@ export class Mixer {
   private requireTarget(id: string): void {
     if (!isBusId(id)) {
       this.requireSource(id)
-    }
-  }
-
-  // The person just moved Som do sistema's fader or mute: push it to the node instead of adopting the node back.
-  private pushSystem(targetId: string): void {
-    if (targetId === SYSTEM_ID) {
-      this.systemPushUntil = Date.now() + PUSH_MS
     }
   }
 
@@ -495,7 +494,7 @@ export class Mixer {
       return
     }
     this.forgetGoneApps()
-    this.adoptSystem()
+    this.adoptControls()
     const cfg = this.cfg
     const graph = this.graph
     const plan = planReconcile(graph, cfg)
@@ -526,7 +525,7 @@ export class Mixer {
     }
 
     await this.applyLinks(cfg, graph)
-    await this.applyVolumes(cfg, graph)
+    await this.applyVolumes()
     await this.assertDefaults(cfg, graph)
     this.publish()
   }
@@ -548,22 +547,40 @@ export class Mixer {
     return false
   }
 
-  // A new sid-mixer.system node gets the saved volume and mute pushed once; after that, and outside the few seconds
-  // that follow the person's own change, what the node reports (GNOME's volume keys, Settings) is adopted into the config.
-  private adoptSystem(): void {
+  // Push saved controls to a newly created system loopback. Hardware sinks keep their own controls
+  // across daemon restarts, bus creation and device changes.
+  private adoptControls(): void {
     const system = nodeByName(this.graph, SYSTEM_NODE)
     if (system !== undefined && system.id !== this.systemSeen) {
       this.systemSeen = system.id
-      this.systemPushUntil = Date.now() + PUSH_MS
-    }
-    const adopted = adoptSystemOutput(this.graph, this.cfg)
-    if (Date.now() < this.systemPushUntil) {
-      // Pushing: once the node shows what the config says, the push has landed and outside changes count again.
-      if (adopted === this.cfg) {
-        this.systemPushUntil = 0
+      for (const field of ["volume", "muted"] as const) {
+        const key = this.controlKey(SYSTEM_ID, field)
+        if (this.controlPushes.get(key)?.nodeId !== system.id) {
+          this.controlPushes.set(key, { nodeId: system.id, generation: null, until: Date.now() + PUSH_MS })
+        }
       }
-    } else if (adopted !== this.cfg) {
-      this.store.set(adopted)
+    }
+    const hold = (id: string, field: ControlField, node: Node, matches: boolean): boolean => {
+      const key = this.controlKey(id, field)
+      if (this.controlWrites.has(key)) {
+        return true
+      }
+      const push = this.controlPushes.get(key)
+      const now = Date.now()
+      if (push?.nodeId === node.id && now < push.until) {
+        const acknowledged = matches && (push.generation === null || this.graphGeneration > push.generation)
+        if (!acknowledged) {
+          this.recheckIn(Math.min(SETTLE_MS, push.until - now))
+          return true
+        }
+      }
+      this.controlPushes.delete(key)
+      return false
+    }
+    const withSystem = adoptSystemOutput(this.graph, this.cfg, hold)
+    const next = adoptHardwareBuses(this.graph, withSystem, hold)
+    if (next !== this.cfg) {
+      this.store.set(next)
     }
   }
 
@@ -625,44 +642,96 @@ export class Mixer {
     return node.kind === "app-stream" ? appSourceId(node) : node.name
   }
 
-  private nodesOf(graph: Graph, cfg: Config, targetId: string): Node[] {
-    if (targetId === SYSTEM_ID) {
-      return [nodeByName(graph, SYSTEM_NODE)].filter((node): node is Node => node !== undefined)
-    }
-    if (cfg.buses.some((bus) => bus.id === targetId)) {
-      return [nodeByName(graph, busNodeName(targetId))].filter((node): node is Node => node !== undefined)
-    }
-    if (targetId.startsWith(APP_PREFIX)) {
-      return [...graph.nodes.values()].filter((node) => node.kind === "app-stream" && appSourceId(node) === targetId)
-    }
-    return [nodeByName(graph, targetId)].filter((node): node is Node => node !== undefined)
+  private controlKey(targetId: string, field: ControlField): string {
+    return `${field}|${targetId}`
   }
 
-  // Buses and Som do sistema always carry the configured volume; mics and apps only once the person set one.
-  private applyVolumes(cfg: Config, graph: Graph): Promise<unknown> {
-    const wants = new Map<string, Want>()
-    for (const [id, source] of Object.entries(cfg.sources)) {
-      wants.set(id, { db: source.volumeDb, muted: source.muted })
+  private async writeControl(targetId: string, write: ControlWrite): Promise<void> {
+    const key = this.controlKey(targetId, write.field)
+    const bus = this.cfg.buses.find(({ id }) => id === targetId)
+    const done = this.controlWrites.enqueue(key, async () => {
+      // A queued request belongs to the device selected when the request arrived.
+      const current = this.cfg.buses.find(({ id }) => id === targetId)
+      if (bus !== undefined && (current === undefined || current.devicePwName !== bus.devicePwName)) {
+        return
+      }
+      const nodes = volumeNodes(this.graph, this.cfg, targetId)
+      const [node] = nodes
+      const push =
+        node !== undefined && (targetId === SYSTEM_ID || bus?.kind === "hardware")
+          ? { nodeId: node.id, generation: this.graphGeneration, until: Date.now() + PUSH_MS }
+          : undefined
+      if (push !== undefined) {
+        this.controlPushes.set(key, push)
+      }
+      const results = await Promise.all(
+        nodes.map((node) => {
+          // Background reconciliation can still be looking at the pre-write snapshot.
+          this.lastSet.set(this.controlKey(String(node.id), write.field), Date.now())
+          return this.applyControl(node, write)
+        })
+      )
+      if (push !== undefined && this.controlPushes.get(key) === push) {
+        push.until = Date.now() + PUSH_MS
+      }
+      for (const result of results) {
+        if (!result.ok) {
+          console.log(`sid-mixerd: wpctl for ${targetId} failed: ${result.err.trim()}`)
+        }
+      }
+    })
+    this.publish()
+    await done
+    void this.reconcile()
+  }
+
+  private applyControl(node: Node, write: ControlWrite): Promise<Result> {
+    return write.field === "volume" ? wpctlVolume(node.id, write.value) : wpctlMute(node.id, write.value)
+  }
+
+  private applyVolumes(): Promise<unknown> {
+    const { cfg, graph } = this
+    const jobs: Promise<unknown>[] = []
+    const apply = (id: string, nodes: Node[], write: ControlWrite): void => {
+      const key = this.controlKey(id, write.field)
+      if (this.controlWrites.has(key) || this.stopping) {
+        return
+      }
+      const changed = nodes.filter(
+        (node) => node[write.field] !== write.value && this.due(this.controlKey(String(node.id), write.field))
+      )
+      if (changed.length > 0) {
+        jobs.push(
+          this.controlWrites.enqueue(key, () => Promise.all(changed.map((node) => this.applyControl(node, write))))
+        )
+      }
     }
-    // Som do sistema is GNOME's too (volume keys, Settings): the config is only pushed to its node right after a
-    // change made here or when the node is new, never enforced on every pass (that would undo the volume keys).
-    if (Date.now() < this.systemPushUntil) {
-      wants.set(SYSTEM_ID, { db: cfg.sources[SYSTEM_ID]?.volumeDb ?? 0, muted: cfg.sources[SYSTEM_ID]?.muted ?? false })
-    } else {
-      wants.delete(SYSTEM_ID)
+    for (const [id, { volume, muted }] of Object.entries(cfg.sources)) {
+      if (id === SYSTEM_ID) {
+        continue
+      }
+      const nodes = volumeNodes(graph, cfg, id)
+      if (volume !== undefined) {
+        apply(id, nodes, { field: "volume", value: volume })
+      }
+      if (muted !== undefined) {
+        apply(id, nodes, { field: "muted", value: muted })
+      }
+    }
+    const system = volumeNodes(graph, cfg, SYSTEM_ID)
+    const own = cfg.sources[SYSTEM_ID]
+    if (this.controlPushes.get(this.controlKey(SYSTEM_ID, "volume"))?.generation === null) {
+      apply(SYSTEM_ID, system, { field: "volume", value: own?.volume ?? 100 })
+    }
+    if (this.controlPushes.get(this.controlKey(SYSTEM_ID, "muted"))?.generation === null) {
+      apply(SYSTEM_ID, system, { field: "muted", value: own?.muted ?? false })
     }
     for (const bus of cfg.buses) {
-      wants.set(bus.id, { db: bus.volumeDb, muted: bus.muted })
-    }
-    const jobs: Promise<unknown>[] = []
-    for (const [id, want] of wants) {
-      for (const node of this.nodesOf(graph, cfg, id)) {
-        if (want.db !== undefined && !sameDb(node.volumeDb, want.db) && this.due(`${node.id}|v`)) {
-          jobs.push(wpctlVolume(node.id, want.db))
-        }
-        if (want.muted !== undefined && node.muted !== want.muted && this.due(`${node.id}|m`)) {
-          jobs.push(wpctlMute(node.id, want.muted))
-        }
+      const sink = nodeByName(graph, busNodeName(bus.id))
+      if (sink !== undefined) {
+        const id = bus.kind === "hardware" ? sink.name : bus.id
+        apply(id, [sink], { field: "volume", value: bus.kind === "hardware" ? 100 : bus.volume })
+        apply(id, [sink], { field: "muted", value: bus.kind === "virtual" && bus.muted })
       }
     }
     return Promise.all(jobs)

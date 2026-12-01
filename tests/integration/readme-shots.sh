@@ -180,9 +180,8 @@ gcall SetPinned B2 false >/dev/null
 gcall SetPinned "$(str "$MIC")" true >/dev/null
 # every other real microphone/line-in is not part of the demo: "Ocultar" it, like a person would
 sj --arg re "$MIC_PATTERN" '.sources[]|select(.kind=="mic" and (.name|test($re)|not))|.id' | while IFS= read -r id; do gcall SetHidden "$(str "$id")" true >/dev/null; done
-gcall SetVolume A2 -6.0 >/dev/null
-gcall SetVolume B1 -6.0 >/dev/null
-gcall SetVolume B2 -4.0 >/dev/null
+gcall SetVolume B1 79 >/dev/null
+gcall SetVolume B2 86 >/dev/null
 wait_until 15 "sid-mixer.system is the default sink" eval '[ "$(meta_of default.audio.sink)" = sid-mixer.system ]'
 wait_until 15 "sid-mixer.B1.out is the default source" eval '[ "$(meta_of default.audio.source)" = sid-mixer.B1.out ]'
 
