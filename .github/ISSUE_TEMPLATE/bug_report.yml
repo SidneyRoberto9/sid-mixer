@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in sid-mixer does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. The more of the fields below you fill in, the faster it can be fixed.
+  - type: input
+    id: gnome-shell
+    attributes:
+      label: GNOME Shell version
+      description: Output of `gnome-shell --version`.
+      placeholder: GNOME Shell 46.0
+    validations:
+      required: true
+  - type: input
+    id: pipewire
+    attributes:
+      label: PipeWire version
+      description: Output of `pw-cli --version` (the "Linked with" line).
+      placeholder: 1.0.5
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution
+      description: Name and version, and whether you use Wayland or X11.
+      placeholder: Zorin OS 18, Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, in order? Mention the devices involved (Bluetooth, USB, analog) if they matter.
+      placeholder: |
+        1. Create a hardware bus A1 for my Bluetooth headphones
+        2. Route "Som do sistema" to A1
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Daemon logs
+      description: Output of `journalctl --user -u sid-mixerd -n 100`.
+      render: shell
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag and drop images here if they help.
