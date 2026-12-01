@@ -1,0 +1,333 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import {
+  changeDevice,
+  createBus,
+  defaultConfig,
+  loadConfig,
+  nextBusId,
+  removeBus,
+  renameBus,
+  renameSource,
+  reorder,
+  setDelay,
+  setPref,
+  setRoute,
+  setSourceFlag,
+  validateAlias,
+} from "../../src/core/config.js"
+import type { Bus, Config } from "../../src/core/types.js"
+
+const deepFreeze = <T>(value: T): T => {
+  if (value !== null && typeof value === "object") {
+    Object.values(value).forEach(deepFreeze)
+    Object.freeze(value)
+  }
+  return value
+}
+
+const bus = (id: string, over: Partial<Bus> = {}): Bus => ({
+  id,
+  kind: id.startsWith("A") ? "hardware" : "virtual",
+  alias: "",
+  devicePwName: id.startsWith("A") ? `dev.${id}` : null,
+  delayMs: 0,
+  volumeDb: 0,
+  muted: false,
+  pinned: true,
+  ...over,
+})
+
+const cfgWith = (buses: Bus[], over: Partial<Config> = {}): Config => {
+  const base = defaultConfig()
+  return deepFreeze({ ...base, buses, order: { ...base.order, buses: buses.map((b) => b.id) }, ...over })
+}
+
+const err = (message: string) => ({ name: "Error", message })
+
+test("defaultConfig returns an independent object on every call", () => {
+  const a = defaultConfig()
+  a.buses.push(bus("A1"))
+  a.order.inputs.push("system")
+  assert.deepEqual(defaultConfig().buses, [])
+  assert.deepEqual(defaultConfig().order, { inputs: [], apps: [], buses: [] })
+})
+
+test("loadConfig falls back to defaults for null, garbage and non-object JSON", () => {
+  assert.deepEqual(loadConfig(null), defaultConfig())
+  assert.deepEqual(loadConfig("{garbage"), defaultConfig())
+  assert.deepEqual(loadConfig("[1,2]"), defaultConfig())
+  assert.deepEqual(loadConfig("null"), defaultConfig())
+})
+
+test("loadConfig round-trips a valid config and drops unknown keys", () => {
+  const cfg = cfgWith([bus("A1", { alias: "Fone", delayMs: 220 }), bus("B1", { alias: "Chamada" })], {
+    firstRunDone: true,
+    routes: { system: { A1: true, B1: false } },
+    sources: { system: { name: "Tudo", pinned: true, volumeDb: -3.5 } },
+    order: { inputs: ["system"], apps: ["app:Chrome"], buses: ["A1", "B1"] },
+  })
+  assert.deepEqual(loadConfig(JSON.stringify(cfg)), cfg)
+
+  const dirty = JSON.parse(JSON.stringify(cfg))
+  dirty.extra = 1
+  dirty.prefs.extra = 1
+  dirty.buses[0].extra = 1
+  dirty.sources.system.extra = 1
+  assert.deepEqual(loadConfig(JSON.stringify(dirty)), cfg)
+})
+
+test("loadConfig repairs broken entries instead of trusting them", () => {
+  const cfg = loadConfig(
+    JSON.stringify({
+      buses: [
+        { id: "A1", alias: "Fone", devicePwName: "dev.a1", delayMs: 5000 },
+        { id: "A1", alias: "dup", devicePwName: "dev.dup" },
+        { id: "Z9", devicePwName: "dev.z9" },
+        { id: "A2" },
+        { id: "B1", alias: "Chamada", devicePwName: "ignored", delayMs: 300 },
+      ],
+      routes: { system: { A1: true, B7: true, B1: "yes" } },
+      order: { inputs: ["system", 3], apps: [], buses: ["B1", "B9"] },
+      prefs: { defaultMicBus: "A1" },
+    })
+  )
+  assert.deepEqual(
+    cfg.buses.map((b) => [b.id, b.kind, b.devicePwName, b.delayMs]),
+    [
+      ["A1", "hardware", "dev.a1", 1000],
+      ["B1", "virtual", null, 0],
+    ]
+  )
+  assert.deepEqual(cfg.routes, { system: { A1: true } })
+  assert.deepEqual(cfg.order, { inputs: ["system"], apps: [], buses: ["B1", "A1"] })
+  assert.equal(cfg.prefs.defaultMicBus, null)
+})
+
+test("loadConfig keeps a source called __proto__ as plain data", () => {
+  const cfg = loadConfig('{"sources":{"__proto__":{"pinned":true}}}')
+  assert.equal(Object.getPrototypeOf(cfg.sources), Object.prototype)
+  assert.deepEqual(Object.keys(cfg.sources), ["__proto__"])
+})
+
+test("nextBusId picks the lowest free number of that kind", () => {
+  const cfg = cfgWith([bus("A1"), bus("A3"), bus("B1")])
+  assert.equal(nextBusId(cfg, "hardware"), "A2")
+  assert.equal(nextBusId(cfg, "virtual"), "B2")
+})
+
+test("nextBusId refuses a tenth bus of either kind", () => {
+  const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  assert.throws(
+    () => nextBusId(cfgWith(ids.map((n) => bus(`A${n}`))), "hardware"),
+    err("Limite de 9 barramentos físicos")
+  )
+  assert.throws(
+    () => nextBusId(cfgWith(ids.map((n) => bus(`B${n}`))), "virtual"),
+    err("Limite de 9 barramentos virtuais")
+  )
+})
+
+test("validateAlias rejects another bus's alias ignoring case and spaces", () => {
+  const cfg = cfgWith([bus("B1", { alias: "Stream" }), bus("B2")])
+  assert.deepEqual(validateAlias(cfg, "B2", "stream "), {
+    ok: false,
+    message: "B1 já se chama Stream. Escolha outro nome.",
+  })
+  assert.deepEqual(validateAlias(cfg, "B2", "Outro"), { ok: true })
+})
+
+test("validateAlias accepts an empty alias and a bus keeping its own alias", () => {
+  const cfg = cfgWith([bus("B1", { alias: "Stream" }), bus("B2")])
+  assert.deepEqual(validateAlias(cfg, "B2", ""), { ok: true })
+  assert.deepEqual(validateAlias(cfg, "B1", "STREAM"), { ok: true })
+})
+
+test("createBus appends the bus and its order entry with the lowest free id", () => {
+  const cfg = cfgWith([bus("A1"), bus("A3")])
+  const next = createBus(cfg, "hardware", "dev.new", "Caixas")
+  assert.deepEqual(next.buses.at(-1), bus("A2", { alias: "Caixas", devicePwName: "dev.new" }))
+  assert.deepEqual(next.order.buses, ["A1", "A3", "A2"])
+  assert.equal(next.firstRunDone, true)
+})
+
+test("createBus allows an empty alias and ignores the device for a virtual bus", () => {
+  const next = createBus(cfgWith([]), "virtual", "dev.ignored", "")
+  assert.deepEqual(next.buses, [bus("B1", { devicePwName: null })])
+})
+
+test("createBus rejects a device already used by another bus", () => {
+  const cfg = cfgWith([bus("A1", { devicePwName: "dev.edifier" })])
+  assert.throws(() => createBus(cfg, "hardware", "dev.edifier", "Outra"), err("Essa saída já é A1"))
+})
+
+test("createBus rejects a hardware bus without a device and a duplicate alias", () => {
+  assert.throws(() => createBus(cfgWith([]), "hardware", "", "Fone"), err("Escolha uma saída"))
+  const cfg = cfgWith([bus("B1", { alias: "Stream" })])
+  assert.throws(() => createBus(cfg, "virtual", "", "stream"), err("B1 já se chama Stream. Escolha outro nome."))
+})
+
+test("removeBus deletes the bus, its routes and its order entry", () => {
+  const cfg = cfgWith([bus("A1"), bus("B1")], { routes: { system: { A1: true, B1: true }, mic: { B1: true } } })
+  const next = removeBus(cfg, "B1")
+  assert.deepEqual(
+    next.buses.map((b) => b.id),
+    ["A1"]
+  )
+  assert.deepEqual(next.routes, { system: { A1: true }, mic: {} })
+  assert.deepEqual(next.order.buses, ["A1"])
+})
+
+test("removeBus clears the default mic only when that bus was it", () => {
+  const cfg = cfgWith([bus("A1"), bus("B1"), bus("B2")], {
+    prefs: { ...defaultConfig().prefs, defaultMicBus: "B2" },
+  })
+  assert.equal(removeBus(cfg, "B2").prefs.defaultMicBus, null)
+  assert.equal(removeBus(cfg, "B1").prefs.defaultMicBus, "B2")
+})
+
+test("removeBus of the last hardware bus stops sid-mixer being the default output", () => {
+  const prefs = { ...defaultConfig().prefs, defaultOutput: true, previousSink: "old.sink" }
+  const two = cfgWith([bus("A1"), bus("A2")], { prefs })
+  assert.equal(removeBus(two, "A1").prefs.defaultOutput, true)
+  const next = removeBus(cfgWith([bus("A1"), bus("B1")], { prefs }), "A1")
+  assert.equal(next.prefs.defaultOutput, false)
+  assert.equal(next.prefs.previousSink, "old.sink")
+})
+
+test("removeBus, renameBus, setRoute, setDelay and changeDevice reject an unknown bus", () => {
+  const cfg = cfgWith([bus("A1")])
+  const unknown = err("Barramento inexistente")
+  assert.throws(() => removeBus(cfg, "A2"), unknown)
+  assert.throws(() => renameBus(cfg, "A2", "x"), unknown)
+  assert.throws(() => setRoute(cfg, "system", "A2", true), unknown)
+  assert.throws(() => setDelay(cfg, "A2", 10), unknown)
+  assert.throws(() => changeDevice(cfg, "A2", "dev.x"), unknown)
+})
+
+test("renameBus stores the trimmed alias and rejects a duplicate", () => {
+  const cfg = cfgWith([bus("B1", { alias: "Stream" }), bus("B2")])
+  assert.equal(renameBus(cfg, "B2", "  Chamada ").buses[1]?.alias, "Chamada")
+  assert.throws(() => renameBus(cfg, "B2", "STREAM"), err("B1 já se chama Stream. Escolha outro nome."))
+})
+
+test("renameSource sets a trimmed custom name and an empty one restores the original", () => {
+  const cfg = cfgWith([], { sources: { x: { name: "Meu mic", pinned: true } } })
+  assert.equal(renameSource(cfg, "y", " Novo ").sources.y?.name, "Novo")
+  assert.deepEqual(renameSource(cfg, "x", "").sources.x, { pinned: true })
+  assert.deepEqual(renameSource(cfg, "z", "").sources, cfg.sources)
+})
+
+test("setRoute stores the flag and keeps the other routes", () => {
+  const cfg = cfgWith([bus("A1"), bus("B1")], { routes: { system: { A1: true } } })
+  const on = setRoute(cfg, "system", "B1", true)
+  assert.deepEqual(on.routes, { system: { A1: true, B1: true } })
+  assert.deepEqual(setRoute(on, "system", "A1", false).routes, { system: { A1: false, B1: true } })
+  assert.deepEqual(setRoute(cfg, "mic", "A1", true).routes, { system: { A1: true }, mic: { A1: true } })
+})
+
+test("setDelay rounds to the 10 ms step and accepts the 0 and 1000 limits", () => {
+  const cfg = cfgWith([bus("A1")])
+  assert.equal(setDelay(cfg, "A1", 225).buses[0]?.delayMs, 230)
+  assert.equal(setDelay(cfg, "A1", 0).buses[0]?.delayMs, 0)
+  assert.equal(setDelay(cfg, "A1", 1000).buses[0]?.delayMs, 1000)
+})
+
+test("setDelay rejects values outside 0-1000 ms with the UI copy", () => {
+  const cfg = cfgWith([bus("A1")])
+  assert.throws(
+    () => setDelay(cfg, "A1", 1500),
+    err("O máximo é 1000 ms. Acima disso o som fica visivelmente fora do vídeo.")
+  )
+  assert.throws(() => setDelay(cfg, "A1", -10), err("O mínimo é 0 ms"))
+  assert.throws(() => setDelay(cfg, "A1", Number.NaN), err("O mínimo é 0 ms"))
+})
+
+test("setDelay is refused on a virtual bus", () => {
+  assert.throws(() => setDelay(cfgWith([bus("B1")]), "B1", 100), err("Atraso só existe em barramento físico"))
+})
+
+test("reorder refuses to move an app into inputs and an input into apps", () => {
+  const cfg = cfgWith([], { order: { inputs: ["system"], apps: ["app:Chrome"], buses: [] } })
+  assert.throws(() => reorder(cfg, "inputs", ["app:Chrome", "system"]), err("apps ficam no grupo apps"))
+  assert.throws(() => reorder(cfg, "apps", ["system", "app:Chrome"]), err("entradas ficam no grupo entradas"))
+})
+
+test("reorder tells apps from inputs by the app: prefix when the id is not ordered yet", () => {
+  const cfg = cfgWith([])
+  assert.deepEqual(reorder(cfg, "apps", ["app:Spotify", "app:Chrome"]).order.apps, ["app:Spotify", "app:Chrome"])
+  assert.throws(() => reorder(cfg, "inputs", ["app:Spotify"]), err("apps ficam no grupo apps"))
+})
+
+test("reorder keeps omitted ids appended in their previous order and drops repeats", () => {
+  const cfg = cfgWith([], { order: { inputs: ["a", "b", "c", "d"], apps: [], buses: [] } })
+  assert.deepEqual(reorder(cfg, "inputs", ["c", "a", "c"]).order.inputs, ["c", "a", "b", "d"])
+})
+
+test("reorder reorders buses and rejects an unknown bus id", () => {
+  const cfg = cfgWith([bus("A1"), bus("A2"), bus("B1")])
+  assert.deepEqual(reorder(cfg, "buses", ["B1", "A1"]).order.buses, ["B1", "A1", "A2"])
+  assert.throws(() => reorder(cfg, "buses", ["B1", "B7"]), err("Barramento inexistente"))
+})
+
+test("setSourceFlag sets one flag and keeps the rest of the source config", () => {
+  const cfg = cfgWith([], { sources: { x: { name: "Mic", pinned: false } } })
+  assert.deepEqual(setSourceFlag(cfg, "x", "pinned", true).sources.x, { name: "Mic", pinned: true })
+  assert.deepEqual(setSourceFlag(cfg, "app:Chrome", "rememberRoutes", true).sources["app:Chrome"], {
+    rememberRoutes: true,
+  })
+})
+
+test("setPref sets a preference and keeps the others", () => {
+  const next = setPref(cfgWith([]), "autostart", false)
+  assert.deepEqual(next.prefs, { ...defaultConfig().prefs, autostart: false })
+  assert.equal(setPref(cfgWith([]), "previousSink", "old.sink").prefs.previousSink, "old.sink")
+})
+
+test("setPref only accepts an existing virtual bus as default mic, or null", () => {
+  const cfg = cfgWith([bus("A1"), bus("B1")])
+  assert.equal(setPref(cfg, "defaultMicBus", "B1").prefs.defaultMicBus, "B1")
+  assert.equal(setPref(setPref(cfg, "defaultMicBus", "B1"), "defaultMicBus", null).prefs.defaultMicBus, null)
+  assert.throws(() => setPref(cfg, "defaultMicBus", "B2"), err("Barramento inexistente"))
+  assert.throws(() => setPref(cfg, "defaultMicBus", "A1"), err("Só barramento virtual pode ser o microfone padrão"))
+})
+
+test("changeDevice swaps the device and keeps alias, delay and routes", () => {
+  const cfg = cfgWith([bus("A1", { alias: "Fone", delayMs: 220 })], { routes: { system: { A1: true } } })
+  const next = changeDevice(cfg, "A1", "dev.new")
+  assert.deepEqual(next.buses[0], bus("A1", { alias: "Fone", delayMs: 220, devicePwName: "dev.new" }))
+  assert.deepEqual(next.routes, cfg.routes)
+  assert.deepEqual(changeDevice(cfg, "A1", "dev.A1"), cfg)
+})
+
+test("changeDevice rejects a device used by another bus, an empty device and a virtual bus", () => {
+  const cfg = cfgWith([bus("A1"), bus("A2"), bus("B1")])
+  assert.throws(() => changeDevice(cfg, "A2", "dev.A1"), err("Essa saída já é A1"))
+  assert.throws(() => changeDevice(cfg, "A2", ""), err("Escolha uma saída"))
+  assert.throws(() => changeDevice(cfg, "B1", "dev.x"), err("Barramento virtual não tem saída para trocar"))
+})
+
+test("reducers return new configs and leave a deeply frozen input untouched", () => {
+  const cfg = cfgWith([bus("A1"), bus("B1")], {
+    routes: { system: { A1: true } },
+    sources: { x: { name: "Mic" } },
+    order: { inputs: ["system"], apps: [], buses: ["A1", "B1"] },
+  })
+  const before = JSON.stringify(cfg)
+  const results = [
+    createBus(cfg, "hardware", "dev.new", "Novo"),
+    removeBus(cfg, "B1"),
+    renameBus(cfg, "B1", "Chamada"),
+    renameSource(cfg, "x", ""),
+    setRoute(cfg, "system", "B1", true),
+    setDelay(cfg, "A1", 100),
+    reorder(cfg, "inputs", ["system"]),
+    setSourceFlag(cfg, "x", "hidden", true),
+    setPref(cfg, "autostart", false),
+    changeDevice(cfg, "A1", "dev.other"),
+  ]
+  assert.equal(JSON.stringify(cfg), before)
+  for (const next of results) {
+    assert.notEqual(next, cfg)
+  }
+})
