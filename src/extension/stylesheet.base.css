@@ -1,1 +1,351 @@
-.sid-mixer-popover { background-color: {{color-surface}}; }
+/* sid-mixer shell stylesheet. Double-brace placeholders are replaced by scripts/gen-css.ts from src/tokens.json
+   (St has no CSS variables). Selectors are doubled with the Shell class where the theme would otherwise win. */
+
+/* Top-bar button. The Shell theme fills panel buttons with an inset box-shadow, so it is reset on every state. */
+#panel .panel-button.sid-mixer-indicator {
+  margin: 2px 0;
+  border: 0;
+  border-radius: {{radius-control}};
+  box-shadow: none;
+  background-color: transparent;
+  color: {{color-ink}};
+  font-weight: {{font-weight-regular}};
+  -minimum-hpadding: 4px;
+  -natural-hpadding: 10px;
+}
+
+#panel .panel-button.sid-mixer-indicator:hover,
+#panel .panel-button.sid-mixer-indicator:focus {
+  box-shadow: none;
+  background-color: {{color-surface-2}};
+}
+
+#panel .panel-button.sid-mixer-indicator:active,
+#panel .panel-button.sid-mixer-indicator:checked,
+#panel .panel-button.sid-mixer-indicator:active:hover,
+#panel .panel-button.sid-mixer-indicator:active:focus {
+  box-shadow: none;
+  background-color: {{color-line}};
+}
+
+.sid-mixer-glyphs {
+  spacing: 6px;
+}
+
+/* Popover frame: the Shell draws the box in .popup-menu-content, the boxpointer rise is the gap to the panel */
+.popup-menu-boxpointer.sid-mixer-menu {
+  -arrow-rise: 6px;
+}
+
+.popup-menu.sid-mixer-menu {
+  min-width: 0;
+  font-family: {{font-body}};
+}
+
+.sid-mixer-menu .popup-menu-content {
+  padding: 0;
+  background-color: {{color-surface}};
+  border: 1px solid {{color-line}};
+  border-radius: {{radius-card}};
+  box-shadow: 0 8px 24px 0 rgba(0, 0, 0, 0.5);
+}
+
+.sid-mixer-popover {
+  width: 398px;
+  color: {{color-ink}};
+  font-family: {{font-body}};
+  font-size: {{text-sm}};
+}
+
+.sid-mixer-header {
+  height: 14px;
+  padding: 10px 16px 6px 16px;
+  font-size: {{text-xs}};
+  color: {{color-ink-dim}};
+  letter-spacing: {{tracking-label}};
+}
+
+.sid-mixer-scroll {
+  max-height: 440px;
+}
+
+.sid-mixer-scroll StScrollBar {
+  padding: 0;
+}
+
+.sid-mixer-scroll StScrollBar StBin#trough {
+  background-color: transparent;
+}
+
+.sid-mixer-scroll StScrollBar StButton#vhandle {
+  background-color: {{color-line-hover}};
+  border: 0;
+  border-radius: {{radius-control}};
+  margin: 0 2px;
+  width: 3px;
+}
+
+.sid-mixer-section {
+  height: 14px;
+  margin-top: 4px;
+  padding: 10px 16px 2px 16px;
+  border-top: 1px solid {{color-line}};
+  font-size: {{text-xs}};
+  color: {{color-ink-dim}};
+  letter-spacing: {{tracking-label}};
+}
+
+/* PopoverRow */
+.sid-mixer-row {
+  padding: 12px 16px;
+  spacing: 8px;
+}
+
+.sid-mixer-row-head {
+  spacing: 12px;
+}
+
+.sid-mixer-row-name {
+  font-size: {{text-sm}};
+  color: {{color-ink}};
+}
+
+.sid-mixer-row-detail,
+.sid-mixer-row-caption {
+  font-size: {{text-xs}};
+  color: {{color-ink-dim}};
+}
+
+.sid-mixer-row-caption-box {
+  margin: 4px 0 0 32px;
+}
+
+.sid-mixer-row:disconnected .sid-mixer-row-name {
+  color: {{color-ink-faint}};
+}
+
+.sid-mixer-fader-row {
+  margin-left: 32px;
+  spacing: 12px;
+}
+
+.sid-mixer-fader-column {
+  spacing: 4px;
+}
+
+.sid-mixer-db {
+  font-size: {{text-sm}};
+  color: {{color-ink}};
+}
+
+/* Fader (ui/slider.js with a custom paint; -sid-* colours are read in widgets.ts) */
+.sid-mixer-slider {
+  min-height: 20px;
+  color: {{color-ink}};
+  -barlevel-height: 4px;
+  -barlevel-border-width: 0;
+  -barlevel-background-color: {{color-surface-2}};
+  -barlevel-active-background-color: {{color-ink-dim}};
+  -barlevel-overdrive-color: {{color-ink-dim}};
+  -barlevel-overdrive-separator-width: 0;
+  -slider-handle-radius: 6px;
+  -slider-handle-border-width: 0;
+  -sid-track: {{color-surface-2}};
+  -sid-fill: {{color-ink-dim}};
+  -sid-thumb-active: {{color-accent}};
+  -sid-notch: {{color-ground}};
+  -sid-ring-hover: {{color-line-hover}};
+  -sid-ring-focus: {{color-accent}};
+}
+
+/* Meter */
+.sid-mixer-meter {
+  spacing: 2px;
+}
+
+.sid-mixer-meter-bar {
+  height: 3px;
+  background-color: {{color-surface-2}};
+}
+
+.sid-mixer-meter-accent {
+  background-color: {{color-accent}};
+}
+
+.sid-mixer-meter-warn {
+  background-color: {{color-warn}};
+}
+
+.sid-mixer-meter-danger {
+  background-color: {{color-danger}};
+}
+
+/* IconButton */
+.sid-mixer-icon-button {
+  border-radius: {{radius-control}};
+  background-color: transparent;
+}
+
+.sid-mixer-icon-button:hover {
+  background-color: {{color-surface-2}};
+}
+
+.sid-mixer-icon-button:active {
+  background-color: {{color-line}};
+}
+
+.sid-mixer-icon-button:focus {
+  box-shadow: 0 0 0 2px {{color-accent}};
+}
+
+.sid-mixer-icon-button:checked,
+.sid-mixer-icon-button:checked:hover {
+  background-color: {{color-danger}};
+}
+
+.sid-mixer-icon-button:disabled {
+  background-color: transparent;
+}
+
+/* RouteToggle */
+.sid-mixer-routes {
+  margin-left: 32px;
+  spacing: 4px;
+}
+
+.sid-mixer-routes-line {
+  spacing: 4px;
+}
+
+.sid-mixer-route {
+  border: 1px solid {{color-line}};
+  border-radius: {{radius-control}};
+  background-color: transparent;
+  color: {{color-ink-dim}};
+  font-size: {{text-sm}};
+}
+
+.sid-mixer-route:hover {
+  border-color: {{color-line-hover}};
+  color: {{color-ink}};
+}
+
+.sid-mixer-route:active {
+  background-color: {{color-surface-2}};
+}
+
+.sid-mixer-route:focus {
+  box-shadow: 0 0 0 2px {{color-accent}};
+}
+
+.sid-mixer-route:checked {
+  background-color: {{color-accent}};
+  border-color: {{color-accent}};
+  color: {{color-on-accent}};
+}
+
+.sid-mixer-route:checked:hover {
+  background-color: {{color-accent-hover}};
+  border-color: {{color-accent-hover}};
+}
+
+.sid-mixer-route:disabled,
+.sid-mixer-route:disabled:hover {
+  background-color: transparent;
+  border-color: {{color-line}};
+  color: {{color-ink-faint}};
+}
+
+/* Button */
+.sid-mixer-button {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid {{color-line}};
+  border-radius: {{radius-control}};
+  background-color: transparent;
+  color: {{color-ink}};
+  font-size: {{text-sm}};
+}
+
+.sid-mixer-button:hover {
+  border-color: {{color-line-hover}};
+}
+
+.sid-mixer-button:active {
+  background-color: {{color-surface-2}};
+}
+
+.sid-mixer-button:focus {
+  box-shadow: 0 0 0 2px {{color-accent}};
+}
+
+.sid-mixer-button-primary,
+.sid-mixer-button-primary:active {
+  background-color: {{color-accent}};
+  border-color: {{color-accent}};
+  color: {{color-on-accent}};
+}
+
+.sid-mixer-button-primary:hover {
+  background-color: {{color-accent-hover}};
+  border-color: {{color-accent-hover}};
+}
+
+.sid-mixer-button:disabled,
+.sid-mixer-button:disabled:hover {
+  background-color: {{color-surface-2}};
+  border-color: {{color-surface-2}};
+  color: {{color-ink-faint}};
+}
+
+/* Footer */
+.sid-mixer-footer {
+  padding: 12px 16px;
+  spacing: 12px;
+  border-top: 1px solid {{color-line}};
+}
+
+.sid-mixer-footer-text {
+  font-size: {{text-xs}};
+  color: {{color-ink-dim}};
+}
+
+/* First-run hint */
+.sid-mixer-hint {
+  margin: 8px 16px 16px 16px;
+  padding: 12px;
+  border: 1px solid {{color-line}};
+  border-radius: {{radius-control}};
+  font-size: {{text-xs}};
+  color: {{color-ink-dim}};
+}
+
+/* EmptyState (PipeWire down) */
+.sid-mixer-empty {
+  padding: 32px 24px;
+  spacing: 8px;
+}
+
+.sid-mixer-empty-icon {
+  margin-bottom: 8px;
+  border: 1px solid {{color-danger}};
+  border-radius: {{radius-control}};
+}
+
+.sid-mixer-empty-title {
+  font-size: {{text-md}};
+  font-weight: {{font-weight-strong}};
+  color: {{color-ink-dim}};
+  text-align: center;
+}
+
+.sid-mixer-empty-text {
+  font-size: {{text-sm}};
+  color: {{color-ink-dim}};
+  text-align: center;
+}
+
+.sid-mixer-empty-action {
+  margin-top: 12px;
+  spacing: 8px;
+}
