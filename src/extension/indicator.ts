@@ -29,6 +29,7 @@ export class Indicator {
     this.client = new MixerClient({
       onState: (state) => this.onState(state),
       onLevels: (levels) => this.popover.setLevels(levels),
+      onError: (message) => this.popover.showError(message),
     })
     this.popover = new Popover({ client: this.client, openMixer: () => this.openMixer() })
 

@@ -416,6 +416,10 @@
   color: {{color-ink-dim}};
 }
 
+.sid-mixer-footer-error {
+  color: {{color-danger}};
+}
+
 /* First-run hint */
 .sid-mixer-hint {
   margin: 8px 16px 16px 16px;

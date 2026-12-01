@@ -12,6 +12,8 @@ export type ClientHandlers = {
   // null = no daemon on the bus (or an unreadable state).
   onState: (state: State | null) => void
   onLevels: (levels: Levels) => void
+  // A pt-BR message for the user: the daemon's Error signal, or a failed call.
+  onError: (message: string) => void
 }
 
 const logError = (message: string): void => {
@@ -25,6 +27,16 @@ const parse = <T>(json: string): T | null => {
   } catch {
     return null
   }
+}
+
+// The daemon's own pt-BR message when it refused the call; a generic one for a timeout or a lost bus.
+const callFailure = (error: unknown): string => {
+  if (error instanceof GLib.Error && Gio.DBusError.is_remote_error(error)) {
+    Gio.DBusError.strip_remote_error(error)
+    return error.message
+  }
+
+  return "Não foi possível falar com o sid-mixerd."
 }
 
 // Anything that is not a version-1 State (an older or newer daemon, a truncated message) is treated as no state.
@@ -124,7 +136,7 @@ export class MixerClient {
     this.call("SetVolume", new GLib.Variant("(su)", [targetId, percent]))
   }
 
-  // A virtual bus id or a physical mic's node.name; errors come back on the Error signal's channel, not here.
+  // A virtual bus id or a physical mic's node.name; errors reach the user through onError.
   setDefaultMic(id: string): void {
     this.call("SetDefaultMic", new GLib.Variant("(s)", [id]))
   }
@@ -147,7 +159,15 @@ export class MixerClient {
   }
 
   private onSignal(signal: string, parameters: GLib.Variant): void {
+    if (signal === "Error") {
+      const [, message] = parameters.deepUnpack() as [string, string]
+      this.handlers.onError(message)
+      return
+    }
     if (signal !== "StateChanged" && signal !== "Levels") {
+      return
+    }
+    if (signal === "Levels" && !this.wantLevels) {
       return
     }
 
@@ -182,6 +202,7 @@ export class MixerClient {
         } catch (error) {
           if (!(error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))) {
             logError(`${method} failed: ${error}`)
+            this.handlers.onError(callFailure(error))
           }
         }
       }

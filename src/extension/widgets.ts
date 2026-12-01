@@ -1,6 +1,6 @@
+import Atk from "gi://Atk"
 import Clutter from "gi://Clutter"
 import GObject from "gi://GObject"
-import Meta from "gi://Meta"
 import St from "gi://St"
 import { Slider } from "resource:///org/gnome/shell/ui/slider.js"
 import { percentToPosition, positionToPercent } from "./format.js"
@@ -21,54 +21,6 @@ import {
 export const FADER_WIDTH = 250
 const METER_OK_END = 0.78
 const METER_WARN_END = 0.94
-
-// St actors never change the pointer by themselves, so every clickable actor in the popover asks the display for the
-// hand while the pointer is over it. Meta.Cursor (Shell 46) has no grab/grabbing: POINTING_HAND is also what the
-// fader slider shows, while hovering and while dragging. The hand follows one actor at a time (`over`); it drops back
-// to the default arrow when the pointer leaves, the actor is disabled, hidden or destroyed, or the menu closes.
-let over: Clutter.Actor | null = null
-
-const dropHand = (actor: Clutter.Actor): void => {
-  if (over === actor) {
-    over = null
-    global.display.set_cursor(Meta.Cursor.DEFAULT)
-  }
-}
-
-// Called when the popover closes or is destroyed (also from disable()): never leave a hand behind.
-export const releaseCursor = (): void => {
-  if (over) {
-    over = null
-    global.display.set_cursor(Meta.Cursor.DEFAULT)
-  }
-}
-
-export const handCursor = <A extends Clutter.Actor>(actor: A): A => {
-  actor.connect("enter-event", () => {
-    over = actor
-    global.display.set_cursor(Meta.Cursor.POINTING_HAND)
-
-    return Clutter.EVENT_PROPAGATE
-  })
-  actor.connect("leave-event", () => {
-    dropHand(actor)
-
-    return Clutter.EVENT_PROPAGATE
-  })
-  actor.connect("notify::reactive", () => {
-    if (!actor.reactive) {
-      dropHand(actor)
-    }
-  })
-  actor.connect("notify::mapped", () => {
-    if (!actor.mapped) {
-      dropHand(actor)
-    }
-  })
-  actor.connect("destroy", () => dropHand(actor))
-
-  return actor
-}
 
 type Cairo = {
   setSourceColor(color: unknown): void
@@ -230,22 +182,30 @@ export const makeFader = (): Slider & { finishDrag(): void } => {
     slider.remove_style_pseudo_class("active")
     slider.queue_repaint()
   })
-  return handCursor(slider)
+  return slider
 }
 
-// One L/R pair of 3 px bars. Each bar is three contiguous segments (ok, warn, danger) sized from the level.
+// How much of the band [from, to] a level fills, 0..1.
+const fill = (frac: number, from: number, to: number): number => Math.min(Math.max((frac - from) / (to - from), 0), 1)
+
+// One L/R pair of 3 px bars. Each bar is three contiguous segments (ok, warn, danger) whose widths never change: a level
+// only scales them from the left edge, so the 30 Hz updates repaint without relaying out the menu.
 export class LevelMeter {
   readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-meter" })
   private segments: St.Widget[][] = []
 
   constructor() {
+    const okWidth = Math.round(METER_OK_END * FADER_WIDTH)
+    const warnWidth = Math.round(METER_WARN_END * FADER_WIDTH) - okWidth
+    const widths = [okWidth, warnWidth, FADER_WIDTH - okWidth - warnWidth]
     for (let channel = 0; channel < 2; channel++) {
       const bar = new St.BoxLayout({ style_class: "sid-mixer-meter-bar", clip_to_allocation: true })
       bar.set_width(FADER_WIDTH)
       this.segments.push(
-        ["ok", "warn", "danger"].map((tone) => {
-          const segment = new St.Widget({ style_class: `sid-mixer-meter-${tone}` })
-          segment.set_width(0)
+        ["ok", "warn", "danger"].map((tone, index) => {
+          const segment = new St.Widget({ style_class: `sid-mixer-meter-${tone}`, scale_x: 0 })
+          segment.set_width(widths[index] ?? 0)
+          segment.set_pivot_point(0, 0.5)
           bar.add_child(segment)
           return segment
         })
@@ -258,11 +218,9 @@ export class LevelMeter {
     this.segments.forEach((segments, channel) => {
       const frac = levels ? levelToFrac(levels[channel] ?? -120) : 0
       const [ok, warn, danger] = segments as [St.Widget, St.Widget, St.Widget]
-      ok.set_width(Math.round(Math.min(frac, METER_OK_END) * FADER_WIDTH))
-      warn.set_width(
-        Math.round(Math.min(Math.max(frac - METER_OK_END, 0), METER_WARN_END - METER_OK_END) * FADER_WIDTH)
-      )
-      danger.set_width(Math.round(Math.max(frac - METER_WARN_END, 0) * FADER_WIDTH))
+      ok.scale_x = fill(frac, 0, METER_OK_END)
+      warn.scale_x = fill(frac, METER_OK_END, METER_WARN_END)
+      danger.scale_x = fill(frac, METER_WARN_END, 1)
     })
   }
 }
@@ -270,47 +228,44 @@ export class LevelMeter {
 export type IconTone = "dim" | "ink" | "faint" | "danger" | "accent" | "onAccent"
 
 export const iconButton = (icon: IconName, tone: IconTone, label: string): St.Button => {
-  return handCursor(
-    new St.Button({
-      style_class: "sid-mixer-icon-button",
-      can_focus: true,
-      reactive: true,
-      track_hover: true,
-      accessible_name: label,
-      child: makeIcon(icon, tone),
-    })
-  )
+  return new St.Button({
+    style_class: "sid-mixer-icon-button",
+    can_focus: true,
+    reactive: true,
+    track_hover: true,
+    accessible_name: label,
+    child: makeIcon(icon, tone),
+  })
 }
 
 export const setButtonIcon = (button: St.Button, icon: IconName, tone: IconTone): void => {
   ;(button.get_child() as St.Icon).gicon = gicon(icon, tone)
 }
 
+export const label = (styleClass: string, text = ""): St.Label => new St.Label({ style_class: styleClass, text })
+
 const centred = (text: string): St.Label =>
   new St.Label({ text, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER })
 
 export const routeToggle = (label: string): St.Button =>
-  handCursor(
-    new St.Button({
-      style_class: "sid-mixer-route",
-      child: centred(label),
-      can_focus: true,
-      reactive: true,
-      track_hover: true,
-    })
-  )
+  new St.Button({
+    style_class: "sid-mixer-route",
+    child: centred(label),
+    can_focus: true,
+    reactive: true,
+    track_hover: true,
+    accessible_role: Atk.Role.TOGGLE_BUTTON,
+  })
 
 export const actionButton = (label: string, tone: "primary" | "secondary"): St.Button =>
-  handCursor(
-    new St.Button({
-      style_class: `sid-mixer-button sid-mixer-button-${tone}`,
-      child: centred(label),
-      can_focus: true,
-      reactive: true,
-      track_hover: true,
-      y_align: Clutter.ActorAlign.CENTER,
-    })
-  )
+  new St.Button({
+    style_class: `sid-mixer-button sid-mixer-button-${tone}`,
+    child: centred(label),
+    can_focus: true,
+    reactive: true,
+    track_hover: true,
+    y_align: Clutter.ActorAlign.CENTER,
+  })
 
 export const setButtonLabel = (button: St.Button, text: string): void => {
   ;(button.get_child() as St.Label).text = text
