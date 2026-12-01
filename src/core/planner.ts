@@ -1,4 +1,13 @@
-import { type Bus, type BusKind, type Config, type Graph, NODE_PREFIX, type Node, type Port } from "./types.js"
+import {
+  BEEP_APP_NAME,
+  type Bus,
+  type BusKind,
+  type Config,
+  type Graph,
+  NODE_PREFIX,
+  type Node,
+  type Port,
+} from "./types.js"
 
 export const SYSTEM_ID = "system"
 export const APP_PREFIX = "app:"
@@ -8,6 +17,9 @@ export const SYSTEM_OUT_NODE = `${SYSTEM_NODE}.out`
 export const busNodeName = (busId: string): string => `${NODE_PREFIX}${busId}`
 export const busOutNodeName = (busId: string): string => `${busNodeName(busId)}.out`
 export const appSourceId = (node: Node): string => `${APP_PREFIX}${node.appName ?? node.name}`
+
+// Volume readings closer than this to the wanted value count as equal (pw-dump rounds to one decimal).
+export const VOLUME_TOLERANCE_DB = 0.15
 
 export type Pair = [outPort: number, inPort: number]
 export type LinkPlan = { add: Pair[]; remove: number[] }
@@ -67,10 +79,17 @@ const mapPorts = (outs: Port[], ins: Port[]): Pair[] =>
 
 const key = ([out, inn]: Pair): string => `${out}:${inn}`
 
+// Only a link into a sink counts: the level-meter taps are Stream/Input/Audio nodes that also hang off an app's
+// output ports, and they must not make a silent app look as if it were playing somewhere.
 const hasLink = (graph: Graph, node: Node, ignoring: Set<number>): boolean => {
   const outs = new Set(node.ports.out.map((port) => port.id))
-  return graph.links.some((link) => outs.has(link.outPort) && !ignoring.has(link.id))
+  return graph.links.some((link) => {
+    const target = graph.nodes.get(graph.ports.get(link.inPort)?.nodeId ?? -1)
+    return outs.has(link.outPort) && !ignoring.has(link.id) && target?.mediaClass === "Audio/Sink"
+  })
 }
+
+const isSidNode = (node: Node | undefined): node is Node => node?.name.startsWith(NODE_PREFIX) === true
 
 export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
   const sinks = new Map<number, string>()
@@ -100,8 +119,11 @@ export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
   const add = [...desired].filter(([k]) => !existing.has(k)).map(([, pair]) => pair)
 
   const system = nodeByName(graph, SYSTEM_NODE)
+  // A route to a bus whose device is away does not count: the app would play nowhere, so it stays on the system sink.
+  const connectedBuses = new Set(cfg.buses.filter((bus) => isBusConnected(graph, bus)).map((bus) => bus.id))
   const isRouted = (node: Node): boolean =>
-    node.kind === "app-stream" && Object.values(cfg.routes[appSourceId(node)] ?? {}).some(Boolean)
+    node.kind === "app-stream" &&
+    Object.entries(cfg.routes[appSourceId(node)] ?? {}).some(([busId, on]) => on && connectedBuses.has(busId))
   const remove = graph.links
     .filter((link) => {
       const inNode = graph.ports.get(link.inPort)?.nodeId
@@ -109,10 +131,14 @@ export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
       if (inNode === undefined) {
         return false
       }
+      const from = outNode === undefined ? undefined : graph.nodes.get(outNode)
       if (sinks.has(inNode)) {
+        return from?.appName !== BEEP_APP_NAME && !desired.has(key([link.outPort, link.inPort]))
+      }
+      // Feedback guard: what a sid-mixer output may feed is only what the routes plan, anything else would loop.
+      if (isSidNode(from) && from.name.endsWith(".out") && isSidNode(graph.nodes.get(inNode))) {
         return !desired.has(key([link.outPort, link.inPort]))
       }
-      const from = outNode === undefined ? undefined : graph.nodes.get(outNode)
       return inNode === system?.id && from !== undefined && isRouted(from)
     })
     .map((link) => link.id)
@@ -125,7 +151,13 @@ export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
     system === undefined || graph.defaults.sink !== SYSTEM_NODE
       ? []
       : [...graph.nodes.values()]
-          .filter((node) => node.kind === "app-stream" && !isRouted(node) && !hasLink(graph, node, gone))
+          .filter(
+            (node) =>
+              node.kind === "app-stream" &&
+              node.appName !== BEEP_APP_NAME &&
+              !isRouted(node) &&
+              !hasLink(graph, node, gone)
+          )
           .flatMap((node) => mapPorts(node.ports.out, system.ports.in))
   return { add: [...add, ...relink], remove }
 }
@@ -180,4 +212,32 @@ export const suggestDelays = (buses: DelayInput[]): Record<string, number | null
   return Object.fromEntries(
     hardware.map((bus) => [bus.id, bus.connected && bus.latencyMs !== null ? roundTo10(slowest - bus.latencyMs) : null])
   )
+}
+
+// Where the test beep plays: the sink of every connected hardware bus, so it comes out of each output at once.
+export const beepTargets = (graph: Graph, cfg: Config): string[] =>
+  cfg.buses
+    .filter((bus) => bus.kind === "hardware" && isBusConnected(graph, bus))
+    .map((bus) => busNodeName(bus.id))
+    .filter((name) => nodeByName(graph, name) !== undefined)
+
+// Volume and mute of Som do sistema belong to GNOME too (volume keys, Settings): what the node reports now is
+// adopted into the config, so the fader follows it instead of fighting it. Returns `cfg` itself when nothing differs.
+export const adoptSystemOutput = (graph: Graph, cfg: Config): Config => {
+  const node = nodeByName(graph, SYSTEM_NODE)
+  if (node === undefined) {
+    return cfg
+  }
+  const own = cfg.sources[SYSTEM_ID] ?? {}
+  const wantDb = own.volumeDb === undefined ? 0 : own.volumeDb
+  const sameDb =
+    wantDb === null || node.volumeDb === null
+      ? wantDb === node.volumeDb
+      : Math.abs(node.volumeDb - wantDb) <= VOLUME_TOLERANCE_DB
+  const sameMute = node.muted === (own.muted ?? false)
+  if (sameDb && sameMute) {
+    return cfg
+  }
+  const adopted = { ...own, ...(sameDb ? {} : { volumeDb: node.volumeDb }), ...(sameMute ? {} : { muted: node.muted }) }
+  return { ...cfg, sources: { ...cfg.sources, [SYSTEM_ID]: adopted } }
 }

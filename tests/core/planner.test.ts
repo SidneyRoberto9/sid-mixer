@@ -2,9 +2,17 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { defaultConfig } from "../../src/core/config.js"
-import { captureStreams, planLinks, planReconcile, suggestDelays } from "../../src/core/planner.js"
+import {
+  adoptSystemOutput,
+  beepTargets,
+  captureStreams,
+  planLinks,
+  planReconcile,
+  suggestDelays,
+} from "../../src/core/planner.js"
 import { parseGraph } from "../../src/core/pwgraph.js"
 import type { Bus, Config } from "../../src/core/types.js"
+import { BEEP_APP_NAME } from "../../src/core/types.js"
 
 const fixture = new URL("../../../tests/fixtures/pwdump-sid.json", import.meta.url)
 const dump: object[] = JSON.parse(readFileSync(fixture, "utf8"))
@@ -22,6 +30,7 @@ type Fake = {
   in?: string[]
   out?: string[]
   props?: Record<string, string>
+  params?: Record<string, object[]>
 }
 
 const portId = (nodeId: number, direction: "in" | "out", index: number): number =>
@@ -40,7 +49,7 @@ const fakeNode = (n: Fake): object[] => [
   {
     id: n.id,
     type: "PipeWire:Interface:Node",
-    info: { props: { "node.name": n.name, "media.class": n.mediaClass, ...n.props } },
+    info: { props: { "node.name": n.name, "media.class": n.mediaClass, ...n.props }, params: n.params },
   },
   ...(n.in ?? []).map((channel, i) => fakePort(n.id, "in", i, channel)),
   ...(n.out ?? []).map((channel, i) => fakePort(n.id, "out", i, channel)),
@@ -325,4 +334,126 @@ test("suggestDelays skips virtual buses and gives a disconnected bus null", () =
     { id: "B1", kind: "virtual", connected: true, latencyMs: null },
   ])
   assert.deepEqual(plan, { A1: 0, A2: null })
+})
+
+// A level-meter tap (Gst pipewiresrc) is a Stream/Input/Audio node fed by the app's output ports.
+const TAP: Fake = {
+  id: 600,
+  name: "pw-tap",
+  mediaClass: "Stream/Input/Audio",
+  in: STEREO,
+  props: { "application.name": "sid-mixer meter" },
+}
+const CHROME_TAPPED = [fakeLink(950, 82, portId(600, "in", 0)), fakeLink(951, 84, portId(600, "in", 1))]
+const withTap = (links: object[]) =>
+  parseGraph([
+    ...dump.filter((o) => !CHROME_LINKS.includes((o as { id: number }).id)).map((o) => asSidDefault(o)),
+    ...[...SID_NODES, TAP].flatMap(fakeNode),
+    ...links,
+  ])
+
+test("planLinks puts an app back on the system sink even while a level meter taps it", () => {
+  const stale = [fakeLink(901, 82, portId(210, "in", 0)), fakeLink(902, 84, portId(210, "in", 1))]
+  const plan = planLinks(withTap([...stale, ...CHROME_TAPPED]), cfgWith({ [CHROME]: { A1: false } }))
+  assert.deepEqual([...plan.remove].sort(), [901, 902])
+  assert.deepEqual(sorted(plan.add), CHROME_TO_SYSTEM)
+  assert.deepEqual(sorted(planLinks(withTap(CHROME_TAPPED), cfgWith({})).add), CHROME_TO_SYSTEM)
+})
+
+test("planLinks leaves an app that really is on a sink alone while it is also tapped", () => {
+  const onSystem = [fakeLink(900, 82, portId(200, "in", 0)), fakeLink(903, 84, portId(200, "in", 1))]
+  assert.deepEqual(planLinks(withTap([...onSystem, ...CHROME_TAPPED]), cfgWith({})).add, [])
+})
+
+// The test beep: a pw-play stream the daemon starts straight into each bus sink.
+const BEEP: Fake = {
+  id: 700,
+  name: "pw-play",
+  mediaClass: "Stream/Output/Audio",
+  out: STEREO,
+  props: { "application.name": BEEP_APP_NAME },
+}
+const BEEP_INTO_A1 = [fakeLink(970, portId(700, "out", 0), portId(210, "in", 0))]
+
+test("planLinks keeps the test beep linked into a bus sink, while any other unplanned link there is cut", () => {
+  const stranger = fakeLink(971, 82, portId(210, "in", 0))
+  const plan = planLinks(graphWith([...SID_NODES, BEEP], [...BEEP_INTO_A1, stranger]), cfgWith({}))
+  assert.deepEqual(plan.remove, [971])
+})
+
+test("planLinks does not put the test beep on the system sink", () => {
+  const graph = parseGraph([
+    ...dump.filter((o) => !CHROME_LINKS.includes((o as { id: number }).id)).map((o) => asSidDefault(o)),
+    ...[...SID_NODES, BEEP].flatMap(fakeNode),
+  ])
+  assert.deepEqual(sorted(planLinks(graph, cfgWith({})).add), CHROME_TO_SYSTEM)
+})
+
+const OFFLINE = hardware("A3", "bluez_output.AA_BB_CC_DD_EE_FF.1")
+
+test("planLinks keeps an app on the system sink while its only routes go to a disconnected bus", () => {
+  const cfg = cfgWith({ [CHROME]: { A3: true } }, [...BUSES, OFFLINE])
+  assert.deepEqual(sorted(planLinks(sidDefaultGraph(), cfg).add), CHROME_TO_SYSTEM)
+  const onSystem = [fakeLink(900, 82, portId(200, "in", 0)), fakeLink(903, 84, portId(200, "in", 1))]
+  assert.deepEqual(planLinks(sidDefaultGraph(onSystem), cfg).remove, [])
+})
+
+test("planLinks still moves an app off the system sink when one of its routes reaches a connected bus", () => {
+  const cfg = cfgWith({ [CHROME]: { A3: true, A1: true } }, [...BUSES, OFFLINE])
+  const onSystem = [fakeLink(900, 82, portId(200, "in", 0)), fakeLink(903, 84, portId(200, "in", 1))]
+  assert.deepEqual([...planLinks(sidDefaultGraph(onSystem), cfg).remove].sort(), [900, 903])
+})
+
+test("planLinks cuts every unplanned link from a sid-mixer output into a sid-mixer input", () => {
+  const loops = [
+    fakeLink(960, portId(211, "out", 0), portId(200, "in", 0)),
+    fakeLink(961, portId(221, "out", 0), portId(210, "in", 0)),
+    fakeLink(962, portId(201, "out", 0), portId(200, "in", 1)),
+    fakeLink(963, portId(251, "out", 0), portId(210, "in", 1)),
+  ]
+  const planned = fakeLink(964, portId(201, "out", 0), portId(210, "in", 0))
+  const toDevice = fakeLink(965, portId(211, "out", 0), 79)
+  const plan = planLinks(graphWith(SID_NODES, [...loops, planned, toDevice]), cfgWith({ system: { A1: true } }))
+  assert.deepEqual([...plan.remove].sort(), [960, 961, 962, 963])
+})
+
+test("beepTargets lists the sink of every connected hardware bus and nothing else", () => {
+  assert.deepEqual(beepTargets(graphWith(SID_NODES), cfgWith({})), ["sid-mixer.A1", "sid-mixer.A2"])
+  const withOffline = cfgWith({}, [...BUSES, OFFLINE])
+  assert.deepEqual(beepTargets(graphWith(SID_NODES), withOffline), ["sid-mixer.A1", "sid-mixer.A2"])
+  const noA1Sink = SID_NODES.filter((n) => n.id !== 210)
+  assert.deepEqual(beepTargets(graphWith(noA1Sink), cfgWith({})), ["sid-mixer.A2"])
+  assert.deepEqual(beepTargets(graphWith(SID_NODES), cfgWith({}, [virtual("B2")])), [])
+})
+
+const systemNode = (volume: number, mute: boolean): Fake => ({
+  id: 200,
+  name: "sid-mixer.system",
+  mediaClass: "Audio/Sink",
+  in: STEREO,
+  params: { Props: [{ channelVolumes: [volume, volume], mute }] },
+})
+const withSystem = (volume: number, mute: boolean) =>
+  graphWith([systemNode(volume, mute), ...SID_NODES.filter((n) => n.id !== 200)])
+
+test("adoptSystemOutput takes a volume or mute set from outside into the config", () => {
+  const cfg = cfgWith({})
+  const volume = adoptSystemOutput(withSystem(0.5, false), cfg)
+  assert.equal(volume.sources.system?.volumeDb, -6)
+  assert.equal(volume.sources.system?.muted, undefined)
+  const muted = adoptSystemOutput(withSystem(1, true), cfg)
+  assert.equal(muted.sources.system?.muted, true)
+  assert.equal(muted.sources.system?.volumeDb, undefined)
+  assert.equal(adoptSystemOutput(withSystem(0, false), cfg).sources.system?.volumeDb, null)
+})
+
+test("adoptSystemOutput changes nothing when the node already matches the config or is absent", () => {
+  const cfg = cfgWith({})
+  assert.equal(adoptSystemOutput(withSystem(1, false), cfg), cfg)
+  assert.equal(adoptSystemOutput(withSystem(0.9885, false), cfg), cfg, "within the tolerance")
+  const set = { ...cfg, sources: { system: { volumeDb: -6, muted: true } } }
+  assert.equal(adoptSystemOutput(withSystem(0.5, true), set), set)
+  assert.equal(adoptSystemOutput(parseGraph(dump), cfg), cfg)
+  const silent = { ...cfg, sources: { system: { volumeDb: null } } }
+  assert.equal(adoptSystemOutput(withSystem(0, false), silent), silent)
 })
