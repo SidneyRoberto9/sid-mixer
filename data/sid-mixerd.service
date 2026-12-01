@@ -4,9 +4,14 @@ PartOf=graphical-session.target
 After=pipewire.service wireplumber.service
 
 [Service]
-ExecStart=/usr/bin/gjs -m %h/.local/share/sid-mixer/src/daemon/main.js
+# install.sh writes the absolute path of gjs and of the install directory into the placeholders below.
+ExecStart=@GJS@ -m "@SID_MIXER_DIR@/src/daemon/main.js"
 Restart=on-failure
 RestartSec=2
+# SIGTERM goes to the daemon only. With the default control-group mode it also hit pw-dump and the loopbacks at
+# once, so the daemon could no longer see the graph it had to restore the default output and mic from.
+KillMode=mixed
+TimeoutStopSec=10
 
 [Install]
 WantedBy=graphical-session.target

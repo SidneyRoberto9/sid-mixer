@@ -7,8 +7,9 @@ UUID="sid-mixer@sidneyroberto9.github.io"
 APP_ID="io.github.sidneyroberto9.SidMixer"
 UNIT="sid-mixerd.service"
 
-DATA_HOME="$HOME/.local/share"
-CONFIG_DIR="$HOME/.config/sid-mixer"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+CONFIG_DIR="$CONFIG_HOME/sid-mixer"
 
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -43,7 +44,7 @@ say "Removing installed files"
 rm -rf "$DATA_HOME/sid-mixer" "$DATA_HOME/gnome-shell/extensions/$UUID"
 rm -f "$DATA_HOME/applications/$APP_ID.desktop" \
   "$DATA_HOME/icons/hicolor/scalable/apps/$APP_ID.svg" \
-  "$HOME/.config/systemd/user/$UNIT"
+  "$CONFIG_HOME/systemd/user/$UNIT"
 systemctl --user daemon-reload || warn "systemctl --user daemon-reload failed."
 
 if ((purge)); then

@@ -13,7 +13,7 @@
     "test": "npm run build && node --test dist/tests/core/*.test.js",
     "check": "biome check .",
     "format": "biome format --write .",
-    "pack": "npm run build && mkdir -p release && gnome-extensions pack dist/src/extension --force --out-dir release $(cd dist/src/extension && printf -- '--extra-source=%s ' *.js)"
+    "pack": "npm run build && mkdir -p release && gnome-extensions pack dist/src/extension --force --out-dir release $(cd dist/src/extension && for f in *.js; do [ \"$f\" = devShot.js ] || printf -- '--extra-source=%s ' \"$f\"; done)"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",

@@ -7,12 +7,13 @@ UUID="sid-mixer@sidneyroberto9.github.io"
 APP_ID="io.github.sidneyroberto9.SidMixer"
 UNIT="sid-mixerd.service"
 
-DATA_HOME="$HOME/.local/share"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 APP_DIR="$DATA_HOME/sid-mixer"
 EXT_DIR="$DATA_HOME/gnome-shell/extensions/$UUID"
 DESKTOP_FILE="$DATA_HOME/applications/$APP_ID.desktop"
 ICON_FILE="$DATA_HOME/icons/hicolor/scalable/apps/$APP_ID.svg"
-UNIT_FILE="$HOME/.config/systemd/user/$UNIT"
+UNIT_FILE="$CONFIG_HOME/systemd/user/$UNIT"
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -40,6 +41,8 @@ need gjs "Install GJS (package gjs)."
 need pw-dump "$PW_HINT"
 need pw-loopback "$PW_HINT"
 need pw-link "$PW_HINT"
+need pw-cli "$PW_HINT"
+need pw-metadata "$PW_HINT"
 need pw-play "$PW_HINT"
 need wpctl "Install WirePlumber (package wireplumber)."
 need gst-inspect-1.0 "Install the GStreamer tools (package gstreamer1.0-tools on Debian/Ubuntu/Zorin, gstreamer1 on Fedora)."
@@ -84,19 +87,26 @@ fi
 
 # ---- build ------------------------------------------------------------------------------------
 
-if [[ -d dist ]]; then
-  say "Using the existing dist/ (delete it to force a rebuild)"
-else
+# A checkout (src/ present) is always rebuilt, so a stale dist/ from an older version is never installed.
+# A release tarball ships dist/ without src/ and is used as it is.
+if [[ -d src ]]; then
   if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-    die "dist/ is missing and has to be built, but node/npm are not installed. Install Node.js 20 or newer (https://nodejs.org), or use a release tarball, which already contains dist/."
+    die "The sources have to be built, but node/npm are not installed. Install Node.js 20 or newer (https://nodejs.org), or use a release tarball, which already contains dist/."
   fi
   node_major=$(node -p 'process.versions.node.split(".")[0]')
   if ((node_major < 20)); then
     die "Node.js $node_major found, but 20 or newer is required to build. Install a newer Node.js, or use a release tarball, which already contains dist/."
   fi
-  say "Building (npm ci && npm run build)"
-  npm ci
+  if [[ ! -d node_modules ]]; then
+    say "Installing the build dependencies (npm ci)"
+    npm ci
+  fi
+  say "Building (npm run build)"
   npm run build
+elif [[ -d dist ]]; then
+  say "Using the prebuilt dist/"
+else
+  die "Neither src/ nor dist/ found. Run this script from a checkout or a release tarball of sid-mixer."
 fi
 
 for f in src/daemon/main.js src/app/main.js src/extension/extension.js src/extension/metadata.json \
@@ -119,10 +129,22 @@ mkdir -p "$APP_DIR"
 cp -r dist/src dist/shared dist/data "$APP_DIR/"
 
 say "Installing the GNOME Shell extension to $EXT_DIR"
+extension_was_installed=0
+if [[ -d $EXT_DIR ]]; then
+  extension_was_installed=1
+fi
 rm -rf "$EXT_DIR"
 mkdir -p "$EXT_DIR"
-# Only what GNOME Shell loads: no .d.ts or other build output.
-(cd dist/src/extension && cp -- *.js metadata.json stylesheet.css "$EXT_DIR/")
+# Only what GNOME Shell loads: no .d.ts or other build output, and not devShot.js (the screenshot hook is dev-only).
+(
+  cd dist/src/extension
+  for f in *.js; do
+    if [[ $f != devShot.js ]]; then
+      cp -- "$f" "$EXT_DIR/"
+    fi
+  done
+  cp -- metadata.json stylesheet.css "$EXT_DIR/"
+)
 
 say "Installing the launcher and icon"
 mkdir -p "$(dirname "$DESKTOP_FILE")"
@@ -133,15 +155,30 @@ done <"dist/data/$APP_ID.desktop" >"$DESKTOP_FILE"
 install -Dm644 "dist/data/icons/$APP_ID.svg" "$ICON_FILE"
 
 say "Installing and starting $UNIT"
-install -Dm644 "dist/data/$UNIT" "$UNIT_FILE"
+gjs_path=$(command -v gjs)
+# The unit gets absolute paths: systemd does not search PATH or expand XDG_DATA_HOME. A literal % is %% in a unit.
+first_install=0
+if [[ ! -e $UNIT_FILE ]]; then
+  first_install=1
+fi
+mkdir -p "$(dirname "$UNIT_FILE")"
+while IFS= read -r line || [[ -n $line ]]; do
+  line=${line//@GJS@/"${gjs_path//%/%%}"}
+  printf '%s\n' "${line//@SID_MIXER_DIR@/"${APP_DIR//%/%%}"}"
+done <"dist/data/$UNIT" >"$UNIT_FILE"
+chmod 644 "$UNIT_FILE"
 was_active=0
 if systemctl --user is-active --quiet "$UNIT"; then
   was_active=1
 fi
 systemctl --user daemon-reload
-systemctl --user enable --now "$UNIT"
-if ((was_active)); then
+# Autostart is only switched on the first time: someone who turned it off keeps it off across re-installs.
+if ((first_install)); then
+  systemctl --user enable --now "$UNIT"
+elif ((was_active)); then
   systemctl --user restart "$UNIT"
+else
+  systemctl --user start "$UNIT"
 fi
 if ! systemctl --user is-active --quiet "$UNIT"; then
   warn "$UNIT is not running. See: journalctl --user -u sid-mixerd -n 100"
@@ -154,6 +191,9 @@ if command -v gnome-extensions >/dev/null 2>&1 && gnome-extensions enable "$UUID
 fi
 if grep -qE 'State:[[:space:]]+(ACTIVE|ENABLED)' <<<"$extension_info"; then
   say "Extension is active"
+  if ((extension_was_installed)); then
+    warn "The extension was already installed: GNOME Shell keeps running its old code. Log out and back in (Wayland) to load the new one."
+  fi
 else
   warn "GNOME Shell has not loaded the extension yet. On Wayland, log out and back in once, then run: gnome-extensions enable $UUID"
 fi
