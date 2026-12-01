@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["src/core", "tests/core", "scripts"]
+  "include": ["src/core", "tests/core", "scripts", "src/extension/viewModel.ts"]
 }

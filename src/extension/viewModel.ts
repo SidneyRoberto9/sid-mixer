@@ -1,0 +1,269 @@
+import type { RouteState, State, StateBus, StateSource } from "../core/types.js"
+
+// Pure helpers shared by the popover widgets: State in, plain view data out (no gi:// imports).
+
+export type IconName =
+  | "sliders"
+  | "micoff"
+  | "alert"
+  | "mic"
+  | "headphones"
+  | "speaker"
+  | "volume"
+  | "mute"
+  | "system"
+  | "virtual"
+  | "bluetooth"
+  | "app"
+  | "more"
+
+export type ToggleModel = { busId: string; state: RouteState }
+
+export type RowModel = {
+  key: string
+  targetId: string
+  title: string
+  detail: string
+  caption: string | null
+  icon: IconName
+  micMute: boolean
+  volumeDb: number | null
+  muted: boolean
+  connected: boolean
+  toggles: ToggleModel[]
+}
+
+export type Section = { label: string | null; rows: RowModel[] }
+
+export type PopoverModel = {
+  mode: "rows" | "fallback"
+  header: string
+  sections: Section[]
+  stats: { sources: number; playing: number }
+}
+
+export type PanelState = "normal" | "micmuted" | "error"
+
+// Fader position (0..1) against dB, piecewise linear through the stops drawn in the Doop Fader component.
+const SILENCE_DB = -60
+const STOPS: [number, number][] = [
+  [SILENCE_DB, 0],
+  [-24, 0.3],
+  [-12, 0.55],
+  [-6, 0.68],
+  [0, 0.8],
+  [6, 1],
+]
+const SILENCE_POS = 0.005
+
+export const dbToPos = (db: number | null): number => {
+  if (db === null || db <= SILENCE_DB) {
+    return 0
+  }
+
+  for (let i = 1; i < STOPS.length; i++) {
+    const [db1, pos1] = STOPS[i] as [number, number]
+    const [db0, pos0] = STOPS[i - 1] as [number, number]
+    if (db <= db1) {
+      return pos0 + ((db - db0) / (db1 - db0)) * (pos1 - pos0)
+    }
+  }
+
+  return 1
+}
+
+export const posToDb = (pos: number): number | null => {
+  if (pos <= SILENCE_POS) {
+    return null
+  }
+
+  for (let i = 1; i < STOPS.length; i++) {
+    const [db1, pos1] = STOPS[i] as [number, number]
+    const [db0, pos0] = STOPS[i - 1] as [number, number]
+    if (pos <= pos1) {
+      return Math.round((db0 + ((pos - pos0) / (pos1 - pos0)) * (db1 - db0)) * 10) / 10
+    }
+  }
+
+  return 6
+}
+
+export const formatDb = (db: number | null): string => (db === null ? "-∞" : (Math.round(db * 10) / 10).toFixed(1))
+
+// Meter fill (0..1): the accent/warn border of the Doop Meter sits at 78 %, clip at 94 %, 0 dBFS = 94 %.
+export const levelToFrac = (db: number): number => Math.min(1, Math.max(0, 0.94 + db * (0.16 / 6)))
+
+const routedBuses = (source: StateSource, buses: StateBus[]): StateBus[] =>
+  buses.filter((bus) => source.routes[bus.id] === "on")
+
+const orderedBuses = (state: State): StateBus[] =>
+  state.order.buses.flatMap((id) => state.buses.find((bus) => bus.id === id) ?? [])
+
+const KIND_LABEL = { system: "sistema", mic: "mic", virtual: "virtual", app: "app" } as const
+const SOURCE_ICON = { system: "system", mic: "mic", virtual: "virtual", app: "app" } as const
+const HEADPHONES = /fone|head|buds|airpod|cloud|wh-|xm\d/i
+
+const busIcon = (bus: StateBus): IconName =>
+  bus.kind === "virtual"
+    ? "virtual"
+    : HEADPHONES.test(`${bus.alias} ${bus.device?.name ?? ""}`)
+      ? "headphones"
+      : "speaker"
+
+const toggles = (source: StateSource, buses: StateBus[]): ToggleModel[] =>
+  buses.map((bus) => ({ busId: bus.id, state: source.routes[bus.id] ?? "off" }))
+
+const systemDetail = (on: StateBus[]): { detail: string; caption: string | null } => {
+  if (on.length === 0) {
+    return { detail: "sem saída", caption: null }
+  }
+  if (on.length <= 2) {
+    return { detail: `tocando em ${on.map((bus) => bus.id).join(" e ")}`, caption: null }
+  }
+
+  return {
+    detail: `tocando em ${on.length} saídas`,
+    caption: on.map((bus) => (bus.alias ? `${bus.id} ${bus.alias}` : bus.id)).join(" · "),
+  }
+}
+
+const sourceRow = (source: StateSource, buses: StateBus[]): RowModel => {
+  const on = routedBuses(source, buses)
+  const isSystem = source.kind === "system"
+  const sys = isSystem ? systemDetail(on) : null
+  const flow = on.length === 0 ? "sem rota" : `indo para ${on.map((bus) => bus.id).join(", ")}`
+
+  return {
+    key: `source:${source.id}`,
+    targetId: source.id,
+    title: source.name,
+    detail: sys?.detail ?? `${KIND_LABEL[source.kind]} · ${source.connected ? flow : "desconectado"}`,
+    caption: sys?.caption ?? null,
+    icon: SOURCE_ICON[source.kind],
+    micMute: source.kind === "mic",
+    volumeDb: source.volumeDb,
+    muted: source.muted,
+    connected: source.connected,
+    toggles: toggles(source, buses),
+  }
+}
+
+const busDetail = (bus: StateBus): string => {
+  const parts = bus.device
+    ? [bus.device.name, bus.rateNote, bus.delayMs > 0 ? `+${bus.delayMs} ms` : null]
+    : ["virtual", bus.isDefaultMic ? "microfone padrão" : null]
+
+  return [...parts, bus.connected ? null : "desconectado"].filter(Boolean).join(" · ")
+}
+
+const busRow = (bus: StateBus): RowModel => ({
+  key: `bus:${bus.id}`,
+  targetId: bus.id,
+  title: bus.label,
+  detail: busDetail(bus),
+  caption: null,
+  icon: busIcon(bus),
+  micMute: false,
+  volumeDb: bus.volumeDb,
+  muted: bus.muted,
+  connected: bus.connected,
+  toggles: [],
+})
+
+const pinnedSources = (state: State): StateSource[] =>
+  [...state.order.inputs, ...state.order.apps].flatMap((id) => {
+    const source = state.sources.find((s) => s.id === id)
+
+    return source && source.kind !== "system" && source.pinned && !source.hidden ? [source] : []
+  })
+
+const fallbackRows = (state: State): RowModel[] => {
+  const system = state.sources.find((s) => s.kind === "system")
+  const micBus = state.buses.find((bus) => bus.id === state.defaultMicBus)
+  const mic = state.sources.find((s) => s.kind === "mic" && s.connected)
+  const rows: RowModel[] = []
+  if (system) {
+    rows.push({
+      key: "default:out",
+      targetId: system.id,
+      title: "Saída padrão",
+      detail: state.gnomeOutputName ?? "sem saída",
+      caption: null,
+      icon: "headphones",
+      micMute: false,
+      volumeDb: system.volumeDb,
+      muted: system.muted,
+      connected: system.connected,
+      toggles: [],
+    })
+  }
+  if (micBus || mic) {
+    rows.push({
+      key: "default:in",
+      targetId: micBus?.id ?? mic?.id ?? "",
+      title: "Entrada padrão",
+      detail: micBus?.label ?? mic?.name ?? "",
+      caption: null,
+      icon: "mic",
+      micMute: true,
+      volumeDb: micBus ? micBus.volumeDb : (mic?.volumeDb ?? null),
+      muted: micBus ? micBus.muted : (mic?.muted ?? false),
+      connected: true,
+      toggles: [],
+    })
+  }
+
+  return rows
+}
+
+const statsOf = (state: State): PopoverModel["stats"] => {
+  const shown = state.sources.filter((s) => !s.hidden)
+
+  return {
+    sources: shown.length,
+    playing: shown.filter((s) => s.connected && !s.muted && Object.values(s.routes).some((route) => route === "on"))
+      .length,
+  }
+}
+
+export const buildPopoverModel = (state: State): PopoverModel => {
+  const buses = orderedBuses(state)
+  const sources = pinnedSources(state)
+  const pinnedBuses = buses.filter((bus) => bus.pinned)
+  const pinned = sources.length + pinnedBuses.length
+  const system = state.sources.find((s) => s.kind === "system")
+  if (state.firstRun || pinned === 0) {
+    return {
+      mode: "fallback",
+      header: "sid-mixer",
+      sections: [{ label: null, rows: fallbackRows(state) }],
+      stats: statsOf(state),
+    }
+  }
+
+  const sections: Section[] = [
+    { label: null, rows: system ? [sourceRow(system, buses)] : [] },
+    { label: "entrada", rows: sources.map((source) => sourceRow(source, buses)) },
+    { label: "barramentos", rows: pinnedBuses.map(busRow) },
+  ]
+
+  return {
+    mode: "rows",
+    header: pinned > 4 ? `sid-mixer · ${pinned} fixados` : "sid-mixer",
+    sections: sections.filter((section) => section.rows.length > 0),
+    stats: statsOf(state),
+  }
+}
+
+export const formatStats = ({ sources, playing }: PopoverModel["stats"]): string =>
+  `${sources} ${sources === 1 ? "fonte" : "fontes"} · ${playing} tocando`
+
+export const panelState = (state: State | null): PanelState => {
+  if (!state?.pipewire.connected) {
+    return "error"
+  }
+
+  const micBus = state.buses.find((bus) => bus.id === state.defaultMicBus)
+
+  return micBus?.muted ? "micmuted" : "normal"
+}
