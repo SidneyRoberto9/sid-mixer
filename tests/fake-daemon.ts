@@ -305,6 +305,21 @@ const dbus = {
     commit()
   },
 
+  ReleaseDefaultOutput: (): void => {
+    state.isDefaultOutput = false
+    commit()
+  },
+
+  MoveAppInput: (appSourceId: string, sourcePwName: string): void => {
+    need(DEVICES.input.find((d) => d.pwName === sourcePwName && !d.off))
+    for (const bus of state.buses) {
+      if (bus.warning?.appSourceId === appSourceId) {
+        bus.warning = null
+      }
+    }
+    commit()
+  },
+
   SetDefaultMic: (busId: string): void => {
     if (need(findBus(busId)).kind !== "virtual") {
       throw new Error("Só um barramento virtual pode ser o microfone padrão.")

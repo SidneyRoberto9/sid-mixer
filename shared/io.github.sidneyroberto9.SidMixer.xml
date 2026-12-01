@@ -65,6 +65,8 @@
       <arg type="b" name="remember" direction="in"/>
     </method>
     <method name="MakeDefaultOutput"/>
+    <!-- Gives GNOME's default output back to the device sid-mixer took it from and turns prefs.defaultOutput off. -->
+    <method name="ReleaseDefaultOutput"/>
     <method name="SetDefaultMic">
       <arg type="s" name="busId" direction="in"/>
     </method>
@@ -78,6 +80,12 @@
       <arg type="b" name="on" direction="in"/>
     </method>
     <method name="PlayTestBeep"/>
+    <!-- Moves the recording streams of an app to another microphone. appSourceId is "app:" + application.name
+         (BusWarning.appSourceId), sourcePwName the node.name of a connected hardware input. -->
+    <method name="MoveAppInput">
+      <arg type="s" name="appSourceId" direction="in"/>
+      <arg type="s" name="sourcePwName" direction="in"/>
+    </method>
 
     <signal name="StateChanged">
       <arg type="s" name="state"/>
