@@ -3,15 +3,22 @@ import GObject from "gi://GObject"
 import Meta from "gi://Meta"
 import St from "gi://St"
 import { Slider } from "resource:///org/gnome/shell/ui/slider.js"
+import { percentToPosition, positionToPercent } from "./format.js"
 import { gicon, makeIcon } from "./icons.js"
-import type { IconName } from "./viewModel.js"
-import { levelToFrac } from "./viewModel.js"
+import {
+  FADER_NOTCH_HEIGHT,
+  FADER_THUMB_HEIGHT,
+  FADER_THUMB_WIDTH,
+  FADER_TRACK_HEIGHT,
+  faderGeometry,
+  faderPositionAt,
+  type IconName,
+  levelToFrac,
+  steppedVolume,
+} from "./viewModel.js"
 
 // Popover geometry (px): 400 wide - 2x1 border - 2x16 padding - 32 icon gutter - 12 gap - 72 px volume label.
 export const FADER_WIDTH = 250
-const THUMB_WIDTH = 12
-const THUMB_HEIGHT = 16
-const TRACK_HEIGHT = 4
 const METER_OK_END = 0.78
 const METER_WARN_END = 0.94
 
@@ -69,8 +76,10 @@ type Cairo = {
   arc(x: number, y: number, r: number, a0: number, a1: number): void
   closePath(): void
   fill(): void
-  stroke(): void
-  setLineWidth(width: number): void
+  clip(): void
+  fillPreserve(): void
+  save(): void
+  restore(): void
   $dispose(): void
 }
 
@@ -83,65 +92,146 @@ const roundedRect = (cr: Cairo, x: number, y: number, w: number, h: number, r: n
   cr.closePath()
 }
 
-// ui/slider.js keeps the drag, scroll and keyboard handling; only the painting is replaced so the thumb is the
-// rounded 12x16 handle of the Doop Fader instead of the round Shell one. Colours come from the stylesheet.
+// Keep Shell's pointer and touch grabs, with Doop painting and whole-percentage input steps.
 const FaderSlider = GObject.registerClass(
   class FaderSlider extends Slider {
-    private pressed = false
-
-    constructor() {
-      super(0)
-      this.set_style_class_name("sid-mixer-slider")
-      this.track_hover = true
-      this.connect("notify::hover", () => this.queue_repaint())
-      this.connect("key-focus-in", () => this.queue_repaint())
-      this.connect("key-focus-out", () => this.queue_repaint())
-      this.connect("drag-begin", () => {
-        this.pressed = true
-        this.queue_repaint()
-      })
-      this.connect("drag-end", () => {
-        this.pressed = false
-        this.queue_repaint()
-      })
-    }
+    // Shell 46 records the touch sequence that owns the inherited grab.
+    protected declare _grabbedSequence: Clutter.EventSequence | null
 
     vfunc_repaint(): void {
       const cr = this.get_context() as unknown as Cairo
       const node = this.get_theme_node()
       const [width, height] = this.get_surface_size()
+      const { thumbX, thumbY, trackY, notchX, notchY, normalWidth, warnX, warnWidth } = faderGeometry(
+        width,
+        height,
+        this.value
+      )
       const colour = (name: string): unknown => node.lookup_color(name, false)[1]
-      const half = THUMB_WIDTH / 2
-      const centre = half + (width - THUMB_WIDTH) * this.value
-      const trackY = (height - TRACK_HEIGHT) / 2
 
+      cr.save()
       cr.setSourceColor(colour("-sid-track"))
-      roundedRect(cr, 0, trackY, width, TRACK_HEIGHT, TRACK_HEIGHT / 2)
-      cr.fill()
+      roundedRect(cr, 0, trackY, width, FADER_TRACK_HEIGHT, FADER_TRACK_HEIGHT / 2)
+      cr.fillPreserve()
+      cr.clip()
       cr.setSourceColor(colour("-sid-fill"))
-      roundedRect(cr, 0, trackY, centre, TRACK_HEIGHT, TRACK_HEIGHT / 2)
+      cr.rectangle(0, trackY, normalWidth, FADER_TRACK_HEIGHT)
+      cr.fill()
+      cr.setSourceColor(colour("-sid-warn"))
+      cr.rectangle(warnX, trackY, warnWidth, FADER_TRACK_HEIGHT)
+      cr.fill()
+      cr.restore()
+
+      cr.setSourceColor(colour("-sid-notch"))
+      cr.rectangle(notchX, notchY, 1, FADER_NOTCH_HEIGHT)
       cr.fill()
 
-      const thumbX = centre - half
-      const thumbY = (height - THUMB_HEIGHT) / 2
-      const ring = this.has_key_focus() ? "-sid-ring-focus" : this.hover || this.pressed ? "-sid-ring-hover" : null
-      if (ring) {
-        cr.setSourceColor(colour(ring))
-        roundedRect(cr, thumbX - 2, thumbY - 2, THUMB_WIDTH + 4, THUMB_HEIGHT + 4, 8)
+      const pressed = this.reactive && this.has_style_pseudo_class("active")
+      if (this.reactive && (this.has_key_focus() || this.hover || pressed)) {
+        cr.setSourceColor(colour(this.has_key_focus() ? "-sid-ring-focus" : "-sid-ring-hover"))
+        roundedRect(cr, thumbX - 2, thumbY - 2, FADER_THUMB_WIDTH + 4, FADER_THUMB_HEIGHT + 4, 8)
         cr.fill()
       }
-      cr.setSourceColor(this.pressed ? colour("-sid-thumb-active") : node.get_foreground_color())
-      roundedRect(cr, thumbX, thumbY, THUMB_WIDTH, THUMB_HEIGHT, 6)
+      cr.setSourceColor(pressed ? colour("-sid-thumb-active") : node.get_foreground_color())
+      roundedRect(cr, thumbX, thumbY, FADER_THUMB_WIDTH, FADER_THUMB_HEIGHT, FADER_THUMB_WIDTH / 2)
       cr.fill()
-      cr.setSourceColor(colour("-sid-notch"))
-      cr.rectangle(centre - 1, thumbY + 4, 2, THUMB_HEIGHT - 8)
+      cr.setSourceColor(colour("-sid-grip"))
+      cr.rectangle(thumbX + FADER_THUMB_WIDTH / 2 - 1, thumbY + 4, 2, FADER_THUMB_HEIGHT - 8)
       cr.fill()
       cr.$dispose()
+    }
+
+    protected _moveHandle(absX: number, absY: number): void {
+      const [ok, x] = this.transform_stage_point(absX, absY)
+      if (ok) {
+        this.value = faderPositionAt(x, this.get_width())
+      }
+    }
+
+    scroll(event: Clutter.Event): boolean {
+      if (!this.reactive || (event.get_flags() & Clutter.EventFlags.FLAG_POINTER_EMULATED) !== 0) {
+        return Clutter.EVENT_PROPAGATE
+      }
+
+      const direction = event.get_scroll_direction()
+      let delta: number
+      switch (direction) {
+        case Clutter.ScrollDirection.UP:
+        case Clutter.ScrollDirection.DOWN:
+          delta = direction === Clutter.ScrollDirection.UP ? -1 : 1
+          break
+        case Clutter.ScrollDirection.SMOOTH:
+          delta = event.get_scroll_delta()[1]
+          break
+        default:
+          return Clutter.EVENT_PROPAGATE
+      }
+      if (delta === 0) {
+        return Clutter.EVENT_PROPAGATE
+      }
+
+      const shifted = (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0
+      this.value = percentToPosition(
+        steppedVolume(positionToPercent(this.value), delta < 0 ? 1 : -1, shifted ? "shift-scroll" : "scroll")
+      )
+      return Clutter.EVENT_STOP
+    }
+
+    vfunc_key_press_event(event: Clutter.Event): boolean {
+      if (!this.reactive) {
+        return Clutter.EVENT_PROPAGATE
+      }
+
+      const key = event.get_key_symbol()
+      const up = key === Clutter.KEY_Right || key === Clutter.KEY_Up || key === Clutter.KEY_Page_Up
+      const down = key === Clutter.KEY_Left || key === Clutter.KEY_Down || key === Clutter.KEY_Page_Down
+      if (!up && !down) {
+        return super.vfunc_key_press_event(event)
+      }
+
+      const page = key === Clutter.KEY_Page_Up || key === Clutter.KEY_Page_Down
+      this.value = percentToPosition(steppedVolume(positionToPercent(this.value), up ? 1 : -1, page ? "page" : "arrow"))
+      return Clutter.EVENT_STOP
+    }
+
+    vfunc_touch_event(event: Clutter.Event): boolean {
+      if (
+        event.type() === Clutter.EventType.TOUCH_CANCEL &&
+        this._grabbedSequence &&
+        event.get_event_sequence().get_slot() === this._grabbedSequence.get_slot()
+      ) {
+        return this._endDragging()
+      }
+      return super.vfunc_touch_event(event)
+    }
+
+    protected _getMinimumIncrement(): number {
+      return percentToPosition(1)
+    }
+
+    finishDrag(): void {
+      this._endDragging()
     }
   }
 )
 
-export const makeFader = (): Slider => handCursor(new FaderSlider())
+export const makeFader = (): Slider & { finishDrag(): void } => {
+  const slider = new FaderSlider(0)
+  slider.set_style_class_name("sid-mixer-slider")
+  slider.track_hover = true
+  slider.connect("notify::hover", () => slider.queue_repaint())
+  slider.connect("key-focus-in", () => slider.queue_repaint())
+  slider.connect("key-focus-out", () => slider.queue_repaint())
+  slider.connect("drag-begin", () => {
+    slider.add_style_pseudo_class("active")
+    slider.queue_repaint()
+  })
+  slider.connect("drag-end", () => {
+    slider.remove_style_pseudo_class("active")
+    slider.queue_repaint()
+  })
+  return handCursor(slider)
+}
 
 // One L/R pair of 3 px bars. Each bar is three contiguous segments (ok, warn, danger) sized from the level.
 export class LevelMeter {
@@ -226,12 +316,12 @@ export const setButtonLabel = (button: St.Button, text: string): void => {
   ;(button.get_child() as St.Label).text = text
 }
 
-export const setDisabled = (button: St.Button, disabled: boolean): void => {
-  button.reactive = !disabled
-  button.can_focus = !disabled
+export const setDisabled = (widget: St.Widget, disabled: boolean): void => {
+  widget.reactive = !disabled
+  widget.can_focus = !disabled
   if (disabled) {
-    button.add_style_pseudo_class("disabled")
+    widget.add_style_pseudo_class("disabled")
   } else {
-    button.remove_style_pseudo_class("disabled")
+    widget.remove_style_pseudo_class("disabled")
   }
 }

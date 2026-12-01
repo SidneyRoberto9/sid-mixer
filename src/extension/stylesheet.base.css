@@ -249,10 +249,18 @@
   -slider-handle-border-width: 0;
   -sid-track: {{color-surface-2}};
   -sid-fill: {{color-ink-dim}};
+  -sid-warn: {{color-warn}};
   -sid-thumb-active: {{color-accent}};
-  -sid-notch: {{color-ground}};
+  -sid-grip: {{color-ground}};
+  -sid-notch: {{color-line-hover}};
   -sid-ring-hover: {{color-line-hover}};
   -sid-ring-focus: {{color-accent}};
+}
+
+.sid-mixer-slider:disabled {
+  color: {{color-ink-faint}};
+  -sid-fill: {{color-ink-faint}};
+  -sid-warn: {{color-line-hover}};
 }
 
 /* Meter */

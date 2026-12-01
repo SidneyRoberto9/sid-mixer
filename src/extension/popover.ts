@@ -13,6 +13,8 @@ import {
   type MicSelector,
   type PopoverModel,
   type RowModel,
+  VOLUME_HOLD_MS,
+  volumeSendDelay,
 } from "./viewModel.js"
 import {
   actionButton,
@@ -29,8 +31,6 @@ import {
 
 const NAME_LINE = 17
 const DETAIL_LINE = 15
-const SEND_INTERVAL_MS = 40
-const HOLD_MS = 500
 const ROUTES_PER_LINE = 6
 const RETRY_SECONDS = 5
 const MUTED_FADER_OPACITY = 102
@@ -52,8 +52,13 @@ const lineBox = (item: St.Label, height: number, styleClass = ""): St.BoxLayout 
   return box
 }
 
+const monotonicMs = (): number => GLib.get_monotonic_time() / 1000
+
+type HeldVolume = { percent: number; until: number }
+
 type RowDeps = {
   client: MixerClient
+  heldVolumes: Map<string, HeldVolume>
   onDrag: (dragging: boolean) => void
 }
 
@@ -75,8 +80,8 @@ class PopoverRow {
   private faderRow = new St.BoxLayout({ style_class: "sid-mixer-fader-row" })
   private toggles = new Map<string, St.Button>()
   private syncing = false
-  private heldUntil = 0
-  private pendingVolume: number | undefined
+  private dragging = false
+  private lastSentAt = -Infinity
   private sendId = 0
 
   constructor(
@@ -120,6 +125,9 @@ class PopoverRow {
     const volumeBin = new St.Bin({ y_align: Clutter.ActorAlign.START })
     volumeBin.set_size(72, 20)
     this.volumeLabel.set({ x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.CENTER, x_expand: true })
+    const figures = new Pango.AttrList()
+    figures.insert(Pango.attr_font_features_new("tnum"))
+    this.volumeLabel.clutter_text.set_attributes(figures)
     volumeBin.set_child(this.volumeLabel)
     this.faderRow.add_child(column)
     this.faderRow.add_child(volumeBin)
@@ -131,9 +139,15 @@ class PopoverRow {
     this.actor.add_child(this.captionBox)
 
     this.slider.connect("notify::value", () => this.onSlider())
-    this.slider.connect("drag-begin", () => deps.onDrag(true))
+    this.slider.connect("drag-begin", () => {
+      this.dragging = true
+      deps.onDrag(true)
+    })
     this.slider.connect("drag-end", () => {
-      this.flush()
+      this.dragging = false
+      this.clearSend()
+      this.sendVolume(positionToPercent(this.slider.value), monotonicMs())
+      this.update(this.model)
       deps.onDrag(false)
     })
     this.actor.connect("destroy", () => this.clearSend())
@@ -154,21 +168,22 @@ class PopoverRow {
     }
 
     this.muteButton.visible = model.controls
-    this.faderRow.visible = model.controls
+    this.faderRow.visible = model.controls || this.dragging
     this.faderRow.opacity = !model.connected ? DISCONNECTED_FADER_OPACITY : model.muted ? MUTED_FADER_OPACITY : 255
     this.faderRow.reactive = model.connected
-    this.slider.reactive = model.connected
-    this.slider.can_focus = model.connected
+    setDisabled(this.slider, !model.connected && !this.dragging)
     this.muteButton.checked = model.muted
     setDisabled(this.muteButton, !model.connected)
     const glyph = model.micMute ? (model.muted ? "micoff" : "mic") : model.muted ? "mute" : "volume"
     setButtonIcon(this.muteButton, glyph, !model.connected ? "faint" : model.muted ? "onAccent" : "dim")
 
-    if (this.sendId === 0 && GLib.get_monotonic_time() / 1000 >= this.heldUntil) {
+    if (!this.dragging) {
+      const held = this.deps.heldVolumes.get(this.targetId)
+      const percent = held && monotonicMs() < held.until ? held.percent : model.volume
       this.syncing = true
-      this.slider.value = percentToPosition(model.volume)
+      this.slider.value = percentToPosition(percent)
       this.syncing = false
-      this.volumeLabel.text = formatPercent(model.volume)
+      this.volumeLabel.text = formatPercent(percent)
     }
     for (const toggle of model.toggles) {
       const button = this.toggles.get(toggle.busId)
@@ -176,6 +191,12 @@ class PopoverRow {
         button.checked = toggle.state === "on"
         setDisabled(button, toggle.state === "disabled")
       }
+    }
+  }
+
+  finishDrag(): void {
+    if (this.dragging) {
+      this.slider.finishDrag()
     }
   }
 
@@ -215,23 +236,35 @@ class PopoverRow {
 
     const percent = positionToPercent(this.slider.value)
     this.volumeLabel.text = formatPercent(percent)
-    this.pendingVolume = percent
-    this.heldUntil = GLib.get_monotonic_time() / 1000 + HOLD_MS
+    const now = monotonicMs()
+    if (!this.dragging) {
+      this.sendVolume(percent, now)
+      return
+    }
+
     if (this.sendId === 0) {
-      this.sendId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEND_INTERVAL_MS, () => {
-        this.sendId = 0
-        this.flush()
-        return GLib.SOURCE_REMOVE
-      })
+      const delay = volumeSendDelay(now, this.lastSentAt)
+      if (delay === 0) {
+        this.sendVolume(percent, now)
+      } else {
+        this.sendId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+          this.sendId = 0
+          this.sendVolume(positionToPercent(this.slider.value), monotonicMs())
+          return GLib.SOURCE_REMOVE
+        })
+      }
     }
   }
 
-  private flush(): void {
-    this.clearSend()
-    if (this.pendingVolume !== undefined) {
-      this.deps.client.setVolume(this.targetId, this.pendingVolume)
-      this.pendingVolume = undefined
+  private sendVolume(percent: number, now: number): void {
+    if (!this.model.connected || !this.model.controls) {
+      return
     }
+    if (!this.dragging) {
+      this.deps.heldVolumes.set(this.targetId, { percent, until: now + VOLUME_HOLD_MS })
+    }
+    this.lastSentAt = now
+    this.deps.client.setVolume(this.targetId, percent)
   }
 
   private clearSend(): void {
@@ -404,6 +437,7 @@ export class Popover {
   private launchHint = false
   private signature = ""
   private rows = new Map<string, PopoverRow>()
+  private heldVolumes = new Map<string, HeldVolume>()
   private selectorOpen = false
   private rowActors: Clutter.Actor[] = []
   private stats = ""
@@ -429,6 +463,9 @@ export class Popover {
   }
 
   destroy(): void {
+    this.visible = false
+    this.finishDrags()
+    this.heldVolumes.clear()
     releaseCursor()
     this.stopRetry()
     for (const id of this.scrollIds) {
@@ -452,6 +489,7 @@ export class Popover {
     if (open) {
       this.render()
     } else {
+      this.finishDrags()
       releaseCursor()
       this.stopRetry()
       this.setLevels({})
@@ -464,6 +502,7 @@ export class Popover {
   // The launcher of the mixer window is not installed: say how to get it, in the place the rows were.
   showLaunchHint(): void {
     this.launchHint = true
+    this.finishDrags()
     this.signature = "hint:launch"
     this.body.destroy_all_children()
     this.rows.clear()
@@ -491,15 +530,25 @@ export class Popover {
   }
 
   private render(): void {
-    if (this.dragging > 0 || this.state === undefined || this.launchHint) {
+    if (this.state === undefined || this.launchHint) {
       return
     }
 
-    this.dirty = false
     const state = this.state
     if (state === null || !state.pipewire.connected) {
-      this.renderDown(state)
+      if (this.dragging === 0) {
+        this.dirty = false
+        this.heldVolumes.clear()
+        this.renderDown(state)
+      }
       return
+    }
+
+    const now = monotonicMs()
+    for (const [targetId, held] of this.heldVolumes) {
+      if (now >= held.until) {
+        this.heldVolumes.delete(targetId)
+      }
     }
 
     this.stopRetry()
@@ -514,12 +563,17 @@ export class Popover {
         s.rows.map((r) => [r.key, r.targetId, r.icon, r.toggles.map((t) => t.busId), r.caption !== null]),
       ]),
     ])
-    if (signature !== this.signature) {
+    // Keep the grabbed actor until release, but apply new data to rows that still match.
+    this.dirty = signature !== this.signature && this.dragging > 0
+    if (signature !== this.signature && !this.dirty) {
       this.signature = signature
       this.rebuild(model)
     }
     for (const row of model.sections.flatMap((section) => section.rows)) {
-      this.rows.get(row.key)?.update(row)
+      const existing = this.rows.get(row.key)
+      if (existing?.targetId === row.targetId) {
+        existing.update(row)
+      }
     }
     setDisabled(this.openButton, false)
     this.updateFooter()
@@ -531,6 +585,7 @@ export class Popover {
     this.rowActors = []
     const deps = {
       client: this.deps.client,
+      heldVolumes: this.heldVolumes,
       onDrag: (dragging: boolean) => this.onDrag(dragging),
     }
     for (const section of model.sections) {
@@ -609,6 +664,12 @@ export class Popover {
     if (this.retryId !== 0) {
       GLib.source_remove(this.retryId)
       this.retryId = 0
+    }
+  }
+
+  private finishDrags(): void {
+    for (const row of this.rows.values()) {
+      row.finishDrag()
     }
   }
 
