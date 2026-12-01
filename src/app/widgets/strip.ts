@@ -11,7 +11,7 @@ import { clipped, hbox, setClass, spacer, vbox, wrapped } from "./ui.js"
 
 export type StripHandlers = {
   setRoute: (sourceId: string, busId: string, on: boolean) => Promise<void>
-  setVolume: (targetId: string, db: number | null) => void
+  setVolume: (targetId: string, percent: number) => void
   setMute: (targetId: string, muted: boolean) => void
   openMenu: (anchor: Gtk.Widget, source: StateSource) => void
   select: (sourceId: string) => void
@@ -19,7 +19,7 @@ export type StripHandlers = {
 }
 
 // The name block is two lines tall whatever the name (32 px: two lines of JetBrains Mono at 13 px): a 1-line name leaves
-// the second line empty, so the detail, fader, dB and routes line up across strips. The scrolled window never has anything to
+// the second line empty, so the detail, fader, volume and routes line up across strips. The scrolled window never has anything to
 // scroll (EXTERNAL, not NEVER: NEVER makes it follow its child); it only pins the height, which a plain label cannot do (GTK sizes it to the lines it has).
 const NAME_BLOCK = 32
 
@@ -84,7 +84,7 @@ export class StripWidget {
     this.fader = new Fader({
       orientation: "vertical",
       label: `Volume de ${source.name}`,
-      onChange: (db) => handlers.setVolume(this.source.id, db),
+      onChange: (percent) => handlers.setVolume(this.source.id, percent),
     })
     this.mute = new IconButton("volume", "Silenciar", () => handlers.setMute(this.source.id, !this.source.muted))
     this.more = new IconButton("more", "Mais opções", () => handlers.openMenu(this.more.root, this.source))
@@ -140,7 +140,7 @@ export class StripWidget {
     this.detail.set_label(source.detail)
     this.detail.set_visible(source.connected)
     this.off.set_visible(!source.connected)
-    this.fader.setDb(source.volumeDb)
+    this.fader.setVolume(source.volume)
     this.fader.setDisabled(!source.connected)
     this.mute.setTone(source.muted ? "mute" : "neutral")
     this.mute.setIcon(source.muted ? "mute" : "volume")

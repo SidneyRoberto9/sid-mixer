@@ -1,53 +1,5 @@
 import type { StateBus, StateSource } from "../core/types.js"
 
-export { formatDb } from "../core/format.js"
-
-// Fader position (0..1) <-> dB. Breakpoints copied from the Doop Fader component (-inf, -24, -12, -6, 0, +6 dB).
-const POS_STOPS: [number, number][] = [
-  [0, -60],
-  [0.3, -24],
-  [0.55, -12],
-  [0.68, -6],
-  [0.8, 0],
-  [1, 6],
-]
-const SILENT_POS = 0.004
-
-export const dbToPos = (db: number | null): number => {
-  if (db === null || db === -Infinity) {
-    return 0
-  }
-
-  const clamped = Math.min(6, Math.max(-60, db))
-  for (let i = 1; i < POS_STOPS.length; i++) {
-    const lo = POS_STOPS[i - 1]
-    const hi = POS_STOPS[i]
-    if (lo && hi && clamped <= hi[1]) {
-      return lo[0] + ((clamped - lo[1]) / (hi[1] - lo[1])) * (hi[0] - lo[0])
-    }
-  }
-
-  return 1
-}
-
-export const posToDb = (pos: number): number | null => {
-  if (pos <= SILENT_POS) {
-    return null
-  }
-
-  for (let i = 1; i < POS_STOPS.length; i++) {
-    const lo = POS_STOPS[i - 1]
-    const hi = POS_STOPS[i]
-    if (lo && hi && pos <= hi[0]) {
-      const db = lo[1] + ((pos - lo[0]) / (hi[0] - lo[0])) * (hi[1] - lo[1])
-
-      return Math.round(db * 2) / 2
-    }
-  }
-
-  return 6
-}
-
 // Meter: -60 dBFS is empty, -6 dBFS is where the accent ends (78%), 0 dBFS is 94%, clip fills the rest.
 export const levelToFraction = (dbfs: number): number => {
   if (dbfs <= -60) {

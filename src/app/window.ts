@@ -814,7 +814,7 @@ export class MixerWindow implements DialogHost {
     const buses = this.orderedBuses(state)
     const sourceHandlers = {
       setRoute: (sourceId: string, busId: string, on: boolean) => this.client.setRoute(sourceId, busId, on),
-      setVolume: (id: string, db: number | null) => void this.client.setVolume(id, db).catch(() => {}),
+      setVolume: (id: string, percent: number) => void this.client.setVolume(id, percent).catch(() => {}),
       setMute: (id: string, muted: boolean) => void this.client.setMute(id, muted).catch(() => {}),
       openMenu: (anchor: Gtk.Widget, source: StateSource) => this.openSourceMenu(anchor, source),
       select: (id: string) => this.select(id),
@@ -876,7 +876,7 @@ export class MixerWindow implements DialogHost {
     )
 
     const handlers = {
-      setVolume: (id: string, db: number | null) => void this.client.setVolume(id, db).catch(() => {}),
+      setVolume: (id: string, percent: number) => void this.client.setVolume(id, percent).catch(() => {}),
       setMute: (id: string, muted: boolean) => void this.client.setMute(id, muted).catch(() => {}),
       openMenu: (anchor: Gtk.Widget, bus: StateBus) => this.openBusMenu(anchor, bus),
       moveAppInput: (appId: string, micPwName: string) => this.client.moveAppInput(appId, micPwName),

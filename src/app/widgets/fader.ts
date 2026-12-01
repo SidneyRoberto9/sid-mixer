@@ -1,24 +1,25 @@
 import GLib from "gi://GLib"
 import Gtk from "gi://Gtk?version=4.0"
-import { clamp, dbToPos, formatDb, posToDb } from "../util.js"
+import { formatPercent, MAX_VOLUME_PERCENT, percentToPosition, positionToPercent } from "../../core/format.js"
+import { clamp } from "../util.js"
 import { Meter } from "./meter.js"
 import { accessibleRange, setClass, withCursor } from "./ui.js"
 
 const VERTICAL_TRACK = 280
 const SEND_INTERVAL_MS = 40
 // The thumb's size along the track: it travels from half a thumb in to half a thumb short of the end, so the whole
-// thumb stays inside the meter's extent at +6 dB and at -∞ (the track and the meter share top and bottom).
+// thumb stays inside the meter's extent at 150% and at 0% (the track and the meter share top and bottom).
 const THUMB = 12
 const HALF_THUMB = THUMB / 2
 
 export type FaderOptions = {
   orientation: "vertical" | "horizontal"
   label: string
-  onChange: (db: number | null) => void
+  onChange: (percent: number) => void
 }
 
 // Fader from Doop: vertical 280px (window strips) or horizontal (bus rows), with the meter glued to it.
-// It owns no truth: `setDb` comes from State; while the pointer is down the local value wins.
+// It owns no truth: `setVolume` comes from State; while the pointer is down the local value wins.
 export class Fader {
   readonly root: Gtk.Grid
   readonly meter: Meter
@@ -40,7 +41,7 @@ export class Fader {
     this.vertical = options.orientation === "vertical"
     this.meter = new Meter(options.orientation)
     this.readout = new Gtk.Label({
-      label: "0.0 dB",
+      label: "0%",
       css_classes: ["fader-readout"],
       halign: this.vertical ? Gtk.Align.CENTER : Gtk.Align.END,
       xalign: this.vertical ? 0.5 : 1,
@@ -115,8 +116,8 @@ export class Fader {
     const click = new Gtk.GestureClick()
     click.connect("pressed", (_g: Gtk.GestureClick, nPress: number) => {
       if (nPress === 2) {
-        this.setPos(dbToPos(0))
-        this.options.onChange(0)
+        this.setPos(percentToPosition(100))
+        this.flush()
       }
     })
     this.track.add_controller(click)
@@ -127,26 +128,25 @@ export class Fader {
   }
 
   private onKey(keyval: number): boolean {
-    const db = posToDb(this.pos)
-    const current = db === null ? -60 : db
+    const current = positionToPercent(this.pos)
     const steps: Record<number, number> = {
-      65362: 0.5, // Up
-      65363: 0.5, // Right
-      65364: -0.5, // Down
-      65361: -0.5, // Left
-      65365: 3, // Page Up
-      65366: -3, // Page Down
+      65362: 1, // Up
+      65363: 1, // Right
+      65364: -1, // Down
+      65361: -1, // Left
+      65365: 10, // Page Up
+      65366: -10, // Page Down
     }
     const step = steps[keyval]
     if (step !== undefined) {
-      this.setPos(dbToPos(clamp(current + step, -60, 6)))
-      this.options.onChange(posToDb(this.pos))
+      this.setPos(percentToPosition(clamp(current + step, 0, MAX_VOLUME_PERCENT)))
+      this.options.onChange(positionToPercent(this.pos))
 
       return true
     }
     if (keyval === 65360 || keyval === 65367) {
       this.setPos(keyval === 65360 ? 0 : 1)
-      this.options.onChange(posToDb(this.pos))
+      this.options.onChange(positionToPercent(this.pos))
 
       return true
     }
@@ -161,7 +161,7 @@ export class Fader {
     if (this.sendTimer === 0) {
       this.sendTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEND_INTERVAL_MS, () => {
         this.sendTimer = 0
-        this.options.onChange(posToDb(this.pos))
+        this.options.onChange(positionToPercent(this.pos))
 
         return GLib.SOURCE_REMOVE
       })
@@ -173,7 +173,7 @@ export class Fader {
       GLib.source_remove(this.sendTimer)
       this.sendTimer = 0
     }
-    this.options.onChange(posToDb(this.pos))
+    this.options.onChange(positionToPercent(this.pos))
   }
 
   private setPos(pos: number): void {
@@ -185,7 +185,7 @@ export class Fader {
     const len = this.length
     // Distance from the start of the track to the thumb's centre: HALF_THUMB .. len - HALF_THUMB.
     const reach = HALF_THUMB + this.pos * Math.max(1, len - THUMB)
-    this.readout.set_label(formatDb(posToDb(this.pos)))
+    this.readout.set_label(formatPercent(positionToPercent(this.pos)))
     if (this.vertical) {
       this.bar.set_size_request(4, len)
       this.fill.set_size_request(4, Math.max(0, Math.round(reach)))
@@ -199,13 +199,13 @@ export class Fader {
       this.track.move(this.fill, 0, 8)
       this.track.move(this.thumb, Math.round(reach - HALF_THUMB), 2)
     }
-    const db = posToDb(this.pos)
-    accessibleRange(this.track, -60, 6, db === null ? -60 : db, formatDb(db))
+    const percent = positionToPercent(this.pos)
+    accessibleRange(this.track, 0, MAX_VOLUME_PERCENT, percent, formatPercent(percent))
   }
 
-  setDb(db: number | null): void {
+  setVolume(percent: number): void {
     if (!this.dragging) {
-      this.setPos(dbToPos(db))
+      this.setPos(percentToPosition(percent))
     }
   }
 

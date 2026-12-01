@@ -179,8 +179,8 @@ export class MixerClient {
     return this.run("SetRoute", "(ssb)", [sourceId, busId, on])
   }
 
-  setVolume(targetId: string, db: number | null): Promise<void> {
-    return this.run("SetVolume", "(sd)", [targetId, db === null ? -Infinity : db])
+  setVolume(targetId: string, percent: number): Promise<void> {
+    return this.run("SetVolume", "(su)", [targetId, percent])
   }
 
   setMute(targetId: string, muted: boolean): Promise<void> {

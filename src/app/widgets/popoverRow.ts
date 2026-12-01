@@ -17,7 +17,7 @@ const TITLE_CHARS = 34
 const MOVE_LABEL_CHARS = 32
 
 export type BusRowHandlers = {
-  setVolume: (targetId: string, db: number | null) => void
+  setVolume: (targetId: string, percent: number) => void
   setMute: (targetId: string, muted: boolean) => void
   openMenu: (anchor: Gtk.Widget, bus: StateBus) => void
   moveAppInput: (appSourceId: string, sourcePwName: string) => Promise<void>
@@ -60,7 +60,7 @@ export class BusRow {
     this.fader = new Fader({
       orientation: "horizontal",
       label: `Volume de ${bus.label}`,
-      onChange: (db) => handlers.setVolume(this.bus.id, db),
+      onChange: (percent) => handlers.setVolume(this.bus.id, percent),
     })
     this.mute = new IconButton("mute", "Reativar o som", () => handlers.setMute(this.bus.id, false))
     this.mute.setTone("mute")
@@ -111,7 +111,7 @@ export class BusRow {
     this.title.set_label(bus.label)
     this.badge.set_visible(bus.isDefaultMic)
     this.detail.set_label(busDetail(bus))
-    this.fader.setDb(bus.volumeDb)
+    this.fader.setVolume(bus.volume)
     this.fader.setDisabled(!bus.connected)
     this.mute.root.set_visible(bus.muted)
     setClass(this.root, "muted", bus.muted)
