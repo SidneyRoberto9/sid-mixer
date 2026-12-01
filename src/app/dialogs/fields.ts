@@ -3,6 +3,9 @@ import { type IconName, icon } from "../icons.js"
 import { buildMenu, type MenuEntry, type PopupLayer } from "../widgets/menu.js"
 import { clipped, hbox, setClass, tracked, vbox, wrapped } from "../widgets/ui.js"
 
+// Same cap as the daemon's validation (core/config.ts): names and aliases stop at 64 characters.
+const MAX_NAME_LENGTH = 64
+
 export type FieldState = "rest" | "error" | "disabled"
 
 const applyState = (root: Gtk.Widget, state: FieldState): void => {
@@ -19,7 +22,7 @@ const hintOf = (text: string): Gtk.Label => wrapped(text, ["field-hint"])
 // TextField from Doop: label on top, hint below; state=error paints border and hint pink and says what to do.
 export class TextField {
   readonly root = vbox(["sid-field"], 6)
-  readonly entry = new Gtk.Entry({ css_classes: ["sid-entry"], activates_default: false })
+  readonly entry = new Gtk.Entry({ css_classes: ["sid-entry"], activates_default: false, max_length: MAX_NAME_LENGTH })
   private readonly hint: Gtk.Label
 
   constructor(label: string, value: string, hint: string, placeholder = "") {

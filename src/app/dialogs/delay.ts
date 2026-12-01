@@ -26,7 +26,7 @@ const highlightNumbers = (label: Gtk.Label, text: string): string => {
       .padStart(2, "0")
   const color = `#${channel(ink.red)}${channel(ink.green)}${channel(ink.blue)}`
 
-  return escaped.replace(/(\d+ ms)/g, `<span foreground="${color}">$1</span>`)
+  return escaped.replace(/(\d+(?:[.,]\d+)? ms)/g, `<span foreground="${color}">$1</span>`)
 }
 
 // The only numbers shown are the latencies PipeWire reports per output; nothing is estimated by the app.

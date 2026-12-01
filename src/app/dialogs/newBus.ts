@@ -42,6 +42,7 @@ export const openNewBus = (host: DialogHost): void => {
   const output = new SelectField("Saída", host.popups, "Dispositivo que toca este barramento")
   const alias = new TextField("Apelido (opcional)", "", "", "")
   let devices: DeviceListItem[] = []
+  let loaded = false
   let busy = false
   let failed = false
 
@@ -77,7 +78,13 @@ export const openNewBus = (host: DialogHost): void => {
       }))
       const chosen = choices.some((choice) => choice.value === output.value) ? output.value : (choices[0]?.value ?? "")
       output.setChoices(choices, "saídas físicas livres", chosen)
-      if (choices.length === 0) {
+      if (!loaded) {
+        valid = false
+        output.set("disabled", "Procurando as saídas físicas…", "Carregando")
+      } else if (devices.length === 0) {
+        valid = false
+        output.set("disabled", "O PipeWire não mostrou nenhuma saída física.", "Nenhuma saída")
+      } else if (choices.length === 0) {
         valid = false
         output.set(
           "disabled",
@@ -138,7 +145,11 @@ export const openNewBus = (host: DialogHost): void => {
     .listDevices("output")
     .then((list) => {
       devices = list
+      loaded = true
       refresh()
     })
-    .catch(() => refresh())
+    .catch(() => {
+      loaded = true
+      refresh()
+    })
 }

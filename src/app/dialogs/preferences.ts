@@ -1,7 +1,7 @@
 import type { State } from "../../core/types.js"
 import { errorMessage } from "../util.js"
 import { InlineError } from "../widgets/inlineError.js"
-import { clearChildren, clipped, hbox, spacer, tracked, vbox } from "../widgets/ui.js"
+import { clearChildren, clipped, hbox, tracked, vbox } from "../widgets/ui.js"
 import { type Choice, SelectField, ToggleRow } from "./fields.js"
 import { type DialogHost, DialogShell, SidButton } from "./shell.js"
 
@@ -80,8 +80,9 @@ export const openPreferences = (host: DialogHost): void => {
     clearChildren(hiddenList)
     for (const source of hidden) {
       const row = hbox(["hidden-row"])
-      row.append(clipped(source.name, ["hidden-name"]))
-      row.append(spacer())
+      const name = clipped(source.name, ["hidden-name"])
+      name.set_hexpand(true)
+      row.append(name)
       const show = new SidButton("Mostrar", "ghost", () => {
         host.client.setHidden(source.id, false).catch(() => {})
       })

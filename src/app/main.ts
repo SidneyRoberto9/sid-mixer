@@ -216,8 +216,9 @@ const run = (commandLine: Gio.ApplicationCommandLine): number => {
         take()
       }
     })
-    // Without a daemon the loading skeleton is what gets captured.
-    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
+    // The first real state is what gets captured. Only without a daemon (or one that never answers) the loading
+    // skeleton is shot, after a hard timeout.
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10000, () => {
       take()
 
       return GLib.SOURCE_REMOVE

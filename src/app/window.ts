@@ -637,7 +637,9 @@ export class MixerWindow implements DialogHost {
     const buses =
       state.buses.length === 0 ? "nenhum barramento" : plural(state.buses.length, "barramento", "barramentos")
 
-    return `${base} · ${plural(state.sources.length, "fonte", "fontes")} · ${buses}`
+    const shown = state.sources.filter((source) => !source.hidden).length
+
+    return `${base} · ${plural(shown, "fonte", "fontes")} · ${buses}`
   }
 
   private renderBanner(state: State): void {
