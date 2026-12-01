@@ -3,7 +3,7 @@ import { run } from "./exec.js"
 export const UNIT = "sid-mixerd.service"
 
 export const AUTOSTART_ERROR =
-  "Não consegui gravar em ~/.config/autostart (sem permissão). O sid-mixer continua funcionando, mas não vai subir sozinho no login."
+  "Não consegui ativar o início automático (systemctl --user). O sid-mixer continua funcionando, mas não vai subir sozinho no login."
 
 export const autostartArgv = (on: boolean, unit: string = UNIT): string[] => [
   "systemctl",

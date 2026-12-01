@@ -44,8 +44,8 @@ export const busLoopback = (bus: Bus): LoopbackSpec => {
   const capture = `{ media.class=Audio/Sink node.name=${name} node.description=${spaJsonString(`sid-mixer ${label}`)} }`
   const playback =
     bus.kind === "hardware"
-      ? `{ node.name=${out} target.object=${spaJsonString(bus.devicePwName ?? "")} node.dont-reconnect=true }`
-      : `{ media.class=Audio/Source node.name=${out} node.description=${spaJsonString(`sid-mixer ${label}`)} }`
+      ? `{ node.name=${out} target.object=${spaJsonString(bus.devicePwName ?? "")} node.dont-reconnect=true node.dont-fallback=true }`
+      : `{ media.class=Audio/Source node.name=${out} node.description=${spaJsonString(`sid-mixer ${label}`)} node.dont-fallback=true }`
   const delay = bus.kind === "hardware" && bus.delayMs > 0 ? ["--delay", String(bus.delayMs / 1000)] : []
   return {
     key: bus.id,
@@ -73,6 +73,8 @@ const nowMs = (): number => Math.floor(GLib.get_monotonic_time() / 1000)
 // backoff, restarts changed ones, kills them all on shutdown.
 export class Loopbacks {
   private entries = new Map<string, Entry>()
+  // Set by the final stopAll() on shutdown: nothing may start (or restart) a loopback after that.
+  private halted = false
 
   // `canRun` is asked before every (re)start: a bus whose device is gone must not be started, because
   // WirePlumber could link its output to the default sink (sid-mixer itself) instead.
@@ -98,6 +100,9 @@ export class Loopbacks {
   }
 
   ensure(spec: LoopbackSpec): void {
+    if (this.halted) {
+      return
+    }
     const entry = this.entries.get(spec.key)
     if (entry === undefined) {
       const created: Entry = {
@@ -127,7 +132,7 @@ export class Loopbacks {
   // Waits for the old process to exit before the new one starts, so names never overlap.
   restart(key: string): void {
     const entry = this.entries.get(key)
-    if (entry === undefined) {
+    if (entry === undefined || this.halted) {
       return
     }
     entry.restarting = true
@@ -149,7 +154,9 @@ export class Loopbacks {
     entry.proc?.send_signal(SIGTERM)
   }
 
-  stopAll(): Promise<void> {
+  // `final`: the daemon is shutting down, so no loopback may be started again afterwards.
+  stopAll(final = false): Promise<void> {
+    this.halted = final || this.halted
     const procs = [...this.entries.values()].map((entry) => entry.proc)
     for (const key of this.keys()) {
       this.stop(key)
@@ -209,7 +216,7 @@ export class Loopbacks {
 
   private spawn(entry: Entry): void {
     entry.restarting = false
-    if (!this.canRun(entry.spec.key)) {
+    if (this.halted || !this.canRun(entry.spec.key)) {
       this.entries.delete(entry.spec.key)
       return
     }

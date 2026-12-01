@@ -1,6 +1,7 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
-import { dbToLinear } from "../core/spa.js"
+import { dbToLinear, spaJsonString } from "../core/spa.js"
+import { BEEP_APP_NAME } from "../core/types.js"
 import { type Result, run } from "./exec.js"
 
 const DEBOUNCE_MS = 50
@@ -212,9 +213,11 @@ const beepWav = (): Uint8Array => {
   return bytes
 }
 
-// Plays through sid-mixer.system, so the beep goes to every output that Som do sistema is routed to.
-export const playTestBeep = async (target: string): Promise<Result> => {
+// Plays into every given sink at once (one pw-play each), so the beep comes out of every output together. The streams
+// carry BEEP_APP_NAME: core knows them, keeps their links into the bus sinks and does not show them as an app.
+export const playTestBeep = async (targets: string[]): Promise<Result[]> => {
   const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), "sid-mixer-beep.wav"])
   GLib.file_set_contents(path, beepWav())
-  return run(["pw-play", "--target", target, path])
+  const props = `{ application.name=${spaJsonString(BEEP_APP_NAME)} }`
+  return Promise.all(targets.map((target) => run(["pw-play", "--target", target, "-P", props, path])))
 }

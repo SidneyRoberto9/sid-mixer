@@ -2,6 +2,7 @@ import GLib from "gi://GLib"
 import {
   changeDevice,
   createBus,
+  isBusId,
   removeBus,
   renameBus,
   renameSource,
@@ -16,7 +17,9 @@ import {
 } from "../core/config.js"
 import {
   APP_PREFIX,
+  adoptSystemOutput,
   appSourceId,
+  beepTargets,
   busNodeName,
   busOutNodeName,
   captureStreams,
@@ -27,9 +30,10 @@ import {
   SYSTEM_ID,
   SYSTEM_NODE,
   SYSTEM_OUT_NODE,
+  VOLUME_TOLERANCE_DB,
 } from "../core/planner.js"
 import { parseGraph } from "../core/pwgraph.js"
-import { buildState, gnomeOutput } from "../core/state.js"
+import { buildState, gnomeOutput, sourceExists } from "../core/state.js"
 import {
   type BusKind,
   type Config,
@@ -60,14 +64,18 @@ import {
 import type { Store } from "./store.js"
 
 const SETTLE_MS = 1000
-const VOLUME_TOLERANCE_DB = 0.15
 const READY_TIMEOUT_MS = 4000
+// After the person moves Som do sistema's fader or mute, the node is not adopted back for this long.
+const PUSH_MS = 3000
 
 const SYSTEM_NOT_READY = "O som do sistema do sid-mixer ainda está iniciando. Tente de novo em instantes."
 const MIC_NOT_READY = "O microfone virtual ainda está iniciando. Tente de novo em instantes."
-const NEEDS_OUTPUT = "Crie uma saída física antes de tornar o sid-mixer o padrão."
+const NEEDS_OUTPUT = "Conecte uma saída física antes de usar o sid-mixer como padrão"
 const DEFAULT_FAILED = "Não consegui trocar o padrão do GNOME. Tente de novo."
 const BEEP_FAILED = "Não consegui tocar o som de teste."
+const BEEP_NO_OUTPUT = "Conecte uma saída física para tocar o som de teste."
+const STOPPING = "O sid-mixer está encerrando. Tente de novo em instantes."
+const UNKNOWN_SOURCE = "Fonte inexistente"
 const NO_PREVIOUS_OUTPUT = "Não achei a saída que o GNOME usava antes. Escolha uma em Configurações › Som."
 const MIC_GONE = "Esse microfone não está mais disponível."
 const APP_NOT_RECORDING = "Esse app não está mais gravando."
@@ -86,12 +94,19 @@ type Want = { db: number | null | undefined; muted: boolean | undefined }
 const sameDb = (actual: number | null, want: number | null): boolean =>
   want === null ? actual === null : actual !== null && Math.abs(actual - want) <= VOLUME_TOLERANCE_DB
 
-const hasHardware = (cfg: Config): boolean => cfg.buses.some((bus) => bus.kind === "hardware")
+// A hardware bus whose device is present: only then does sound still come out once sid-mixer is GNOME's default.
+const hasConnectedHardware = (cfg: Config, graph: Graph): boolean =>
+  cfg.buses.some((bus) => bus.kind === "hardware" && isBusConnected(graph, bus))
 
 // The daemon is an adapter: it feeds PipeWire's graph and the config to core, performs the plan
 // core returns through the CLI tools, and publishes core's State.
 export class Mixer {
   private graph: Graph = parseGraph([])
+  // The last graph PipeWire reported while connected: restore decisions use it when pw-dump is already gone.
+  private lastGraph: Graph = parseGraph([])
+  private stopping = false
+  private systemSeen = -1
+  private systemPushUntil = 0
   private version: string | null = null
   private connected = false
   private disconnectedSince: string | null = null
@@ -128,13 +143,17 @@ export class Mixer {
     })
   }
 
-  // Restores what GNOME had before sid-mixer took over, then stops everything it started.
+  // Restores what GNOME had before sid-mixer took over, then stops everything it started. From the first line on
+  // nothing starts a pass, a D-Bus change or a loopback any more, and the graph decisions are made on is frozen.
   async shutdown(): Promise<void> {
+    this.stopping = true
+    this.cancelRecheck()
     this.monitor.stop()
     this.meter.shutdown()
+    await this.running
     await this.restoreOutput()
     await this.restoreMic()
-    await this.loops.stopAll()
+    await this.loops.stopAll(true)
     this.store.flush()
   }
 
@@ -147,6 +166,9 @@ export class Mixer {
   }
 
   subscribeLevels(on: boolean, sender: string): void {
+    if (this.stopping) {
+      return
+    }
     this.meter.subscribe(sender, on)
     this.publish()
   }
@@ -186,15 +208,22 @@ export class Mixer {
   // ---- D-Bus actions: reducers validate (and throw pt-BR messages), then the plan is applied ----
 
   async setRoute(sourceId: string, busId: string, on: boolean): Promise<void> {
+    this.requireSource(sourceId)
     await this.commit(setRoute(this.cfg, sourceId, busId, on))
   }
 
   async setVolume(targetId: string, db: number): Promise<void> {
-    await this.commit(setVolume(this.cfg, targetId, db))
+    this.requireTarget(targetId)
+    const next = setVolume(this.cfg, targetId, db)
+    this.pushSystem(targetId)
+    await this.commit(next)
   }
 
   async setMute(targetId: string, muted: boolean): Promise<void> {
-    await this.commit(setMute(this.cfg, targetId, muted))
+    this.requireTarget(targetId)
+    const next = setMute(this.cfg, targetId, muted)
+    this.pushSystem(targetId)
+    await this.commit(next)
   }
 
   async createBus(kind: BusKind, devicePwName: string, alias: string): Promise<string> {
@@ -216,7 +245,8 @@ export class Mixer {
   }
 
   async rename(targetId: string, name: string): Promise<void> {
-    const isBus = this.cfg.buses.some((bus) => bus.id === targetId)
+    this.requireTarget(targetId)
+    const isBus = isBusId(targetId)
     await this.commit(isBus ? renameBus(this.cfg, targetId, name) : renameSource(this.cfg, targetId, name))
   }
 
@@ -233,17 +263,20 @@ export class Mixer {
   }
 
   async setPinned(targetId: string, pinned: boolean): Promise<void> {
-    const isBus = this.cfg.buses.some((bus) => bus.id === targetId)
+    this.requireTarget(targetId)
+    const isBus = isBusId(targetId)
     await this.commit(
       isBus ? setBusPinned(this.cfg, targetId, pinned) : setSourceFlag(this.cfg, targetId, "pinned", pinned)
     )
   }
 
   async setHidden(targetId: string, hidden: boolean): Promise<void> {
+    this.requireSource(targetId)
     await this.commit(setSourceFlag(this.cfg, targetId, "hidden", hidden))
   }
 
   async setRememberRoutes(sourceId: string, remember: boolean): Promise<void> {
+    this.requireSource(sourceId)
     await this.commit(setSourceFlag(this.cfg, sourceId, "rememberRoutes", remember))
   }
 
@@ -252,13 +285,13 @@ export class Mixer {
     if (system === undefined) {
       throw new Error(SYSTEM_NOT_READY)
     }
-    if (!hasHardware(this.cfg)) {
+    if (!hasConnectedHardware(this.cfg, this.graph)) {
       throw new Error(NEEDS_OUTPUT)
     }
     const current = this.graph.defaults.sink
     await this.setDefault(system)
     let next = setPref(this.cfg, "defaultOutput", true)
-    if (current !== null && current !== SYSTEM_NODE) {
+    if (current !== null) {
       next = setPref(next, "previousSink", current)
     }
     await this.commit(next)
@@ -278,6 +311,7 @@ export class Mixer {
   }
 
   async moveAppInput(appId: string, sourcePwName: string): Promise<void> {
+    this.assertLive()
     const mic = nodeByName(this.graph, sourcePwName)
     if (mic?.kind !== "hw-source") {
       throw new Error(MIC_GONE)
@@ -301,13 +335,14 @@ export class Mixer {
     const current = this.graph.defaults.source
     await this.setDefault(out)
     let next = setPref(this.cfg, "defaultMicBus", busId)
-    if (current !== null && !current.startsWith(NODE_PREFIX)) {
+    if (current !== null) {
       next = setPref(next, "previousSource", current)
     }
     await this.commit(next)
   }
 
   async setAutostart(on: boolean): Promise<void> {
+    this.assertLive()
     await setAutostart(on)
     this.autostart = on
     await this.commit(setPref(this.cfg, "autostart", on))
@@ -315,15 +350,31 @@ export class Mixer {
 
   async firstRunSetup(devicePwName: string): Promise<void> {
     const created = createBus(this.cfg, "hardware", devicePwName, "")
-    const busId = created.buses[created.buses.length - 1]?.id ?? ""
+    const bus = created.buses[created.buses.length - 1]
+    const busId = bus?.id ?? ""
+    if (bus === undefined || !isBusConnected(this.graph, bus)) {
+      throw new Error(NEEDS_OUTPUT)
+    }
     await this.commit(setRoute(created, SYSTEM_ID, busId, true))
     // Switch the default only once the route exists, so the sound does not drop in between.
     await this.waitFor(() => this.isFed(busId))
     await this.makeDefaultOutput()
   }
 
+  // Plays into the sink of every connected hardware bus, so the beep comes out of all the outputs together.
   async playTestBeep(): Promise<void> {
-    if (!(await playTestBeep(SYSTEM_NODE)).ok) {
+    this.assertLive()
+    const targets = beepTargets(this.graph, this.cfg)
+    if (targets.length === 0) {
+      throw new Error(BEEP_NO_OUTPUT)
+    }
+    const results = await playTestBeep(targets)
+    results.forEach((result, index) => {
+      if (!result.ok) {
+        console.log(`sid-mixerd: pw-play into ${targets[index]} failed: ${result.err.trim()}`)
+      }
+    })
+    if (!results.some((result) => result.ok)) {
       throw new Error(BEEP_FAILED)
     }
   }
@@ -331,7 +382,11 @@ export class Mixer {
   // ---- PipeWire events ----
 
   private onSnapshot(snapshot: PwSnapshot): void {
+    if (this.stopping) {
+      return
+    }
     this.graph = parseGraph(snapshot.objects)
+    this.lastGraph = this.graph
     this.version = snapshot.version
     this.connected = true
     this.disconnectedSince = null
@@ -339,24 +394,58 @@ export class Mixer {
   }
 
   private onLost(): void {
+    if (this.stopping) {
+      return
+    }
     this.connected = false
     this.disconnectedSince ??= new Date().toISOString()
     this.graph = parseGraph([])
     this.adopted = false
     this.assertedOutput = false
     this.assertedMic = false
+    this.systemSeen = -1
     this.loops.stopAll()
     this.publish()
   }
 
   // ---- reconcile: one serialized pass at a time; callers get the promise of the pass that covers them ----
 
+  private assertLive(): void {
+    if (this.stopping) {
+      throw new Error(STOPPING)
+    }
+  }
+
+  private requireSource(id: string): void {
+    if (!sourceExists(this.graph, this.cfg, id)) {
+      throw new Error(UNKNOWN_SOURCE)
+    }
+  }
+
+  // A bus (the reducers check that it exists) or a source that exists: never an arbitrary node name.
+  private requireTarget(id: string): void {
+    if (!isBusId(id)) {
+      this.requireSource(id)
+    }
+  }
+
+  // The person just moved Som do sistema's fader or mute: push it to the node instead of adopting the node back.
+  private pushSystem(targetId: string): void {
+    if (targetId === SYSTEM_ID) {
+      this.systemPushUntil = Date.now() + PUSH_MS
+    }
+  }
+
   private commit(next: Config): Promise<void> {
+    this.assertLive()
     this.store.set(next)
     return this.reconcile()
   }
 
   private reconcile(): Promise<void> {
+    if (this.stopping) {
+      return this.running ?? Promise.resolve()
+    }
     if (this.running !== null) {
       this.dirty = true
       return this.running
@@ -369,15 +458,22 @@ export class Mixer {
         } catch (error) {
           console.log(`sid-mixerd: reconcile failed: ${error}`)
         }
-      } while (this.dirty)
+      } while (this.dirty && !this.stopping)
     })().finally(() => {
       this.running = null
     })
     return this.running
   }
 
+  private cancelRecheck(): void {
+    if (this.recheck !== 0) {
+      GLib.source_remove(this.recheck)
+      this.recheck = 0
+    }
+  }
+
   private recheckIn(ms: number): void {
-    if (this.recheck === 0) {
+    if (this.recheck === 0 && !this.stopping) {
       this.recheck = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
         this.recheck = 0
         this.reconcile()
@@ -387,6 +483,9 @@ export class Mixer {
   }
 
   private async pass(): Promise<void> {
+    if (this.stopping) {
+      return
+    }
     if (!this.connected) {
       this.publish()
       return
@@ -395,6 +494,7 @@ export class Mixer {
       return
     }
     this.forgetGoneApps()
+    this.adoptSystem()
     const cfg = this.cfg
     const graph = this.graph
     const plan = planReconcile(graph, cfg)
@@ -447,6 +547,25 @@ export class Mixer {
     return false
   }
 
+  // A new sid-mixer.system node gets the saved volume and mute pushed once; after that, and outside the few seconds
+  // that follow the person's own change, what the node reports (GNOME's volume keys, Settings) is adopted into the config.
+  private adoptSystem(): void {
+    const system = nodeByName(this.graph, SYSTEM_NODE)
+    if (system !== undefined && system.id !== this.systemSeen) {
+      this.systemSeen = system.id
+      this.systemPushUntil = Date.now() + PUSH_MS
+    }
+    const adopted = adoptSystemOutput(this.graph, this.cfg)
+    if (Date.now() < this.systemPushUntil) {
+      // Pushing: once the node shows what the config says, the push has landed and outside changes count again.
+      if (adopted === this.cfg) {
+        this.systemPushUntil = 0
+      }
+    } else if (adopted !== this.cfg) {
+      this.store.set(adopted)
+    }
+  }
+
   private canRun(key: string): boolean {
     const bus = this.cfg.buses.find((candidate) => candidate.id === key)
     return key === SYSTEM_KEY || (bus !== undefined && isBusConnected(this.graph, bus))
@@ -468,7 +587,14 @@ export class Mixer {
 
   private async applyLinks(cfg: Config, graph: Graph): Promise<void> {
     const plan = planLinks(graph, cfg)
+    const planned = new Map(graph.links.map((link) => [link.id, link]))
     for (const id of plan.remove) {
+      // Link ids are reused and the graph moved on while earlier commands ran: cut only the link that was planned.
+      const was = planned.get(id)
+      const now = this.graph.links.find((link) => link.id === id)
+      if (now === undefined || now.outPort !== was?.outPort || now.inPort !== was?.inPort) {
+        continue
+      }
       if (this.due(`unlink|${id}`)) {
         await pwUnlink(id)
       }
@@ -517,7 +643,13 @@ export class Mixer {
     for (const [id, source] of Object.entries(cfg.sources)) {
       wants.set(id, { db: source.volumeDb, muted: source.muted })
     }
-    wants.set(SYSTEM_ID, { db: cfg.sources[SYSTEM_ID]?.volumeDb ?? 0, muted: cfg.sources[SYSTEM_ID]?.muted ?? false })
+    // Som do sistema is GNOME's too (volume keys, Settings): the config is only pushed to its node right after a
+    // change made here or when the node is new, never enforced on every pass (that would undo the volume keys).
+    if (Date.now() < this.systemPushUntil) {
+      wants.set(SYSTEM_ID, { db: cfg.sources[SYSTEM_ID]?.volumeDb ?? 0, muted: cfg.sources[SYSTEM_ID]?.muted ?? false })
+    } else {
+      wants.delete(SYSTEM_ID)
+    }
     for (const bus of cfg.buses) {
       wants.set(bus.id, { db: bus.volumeDb, muted: bus.muted })
     }
@@ -536,10 +668,12 @@ export class Mixer {
   }
 
   // Throttle: at most one wpctl write per node and field each second, so a node that never
-  // reports the value we set cannot make us loop.
+  // reports the value we set cannot make us loop. Callers only ask while the wanted value still differs, so a
+  // throttled write is retried after the settle time: the last value always lands.
   private due(key: string): boolean {
     const now = Date.now()
     if (now - (this.lastSet.get(key) ?? 0) < SETTLE_MS) {
+      this.recheckIn(SETTLE_MS)
       return false
     }
     this.lastSet.set(key, now)
@@ -568,7 +702,9 @@ export class Mixer {
   // Once per daemon run (autostart at login): put sid-mixer back as GNOME's default if the person chose that.
   private async assertDefaults(cfg: Config, graph: Graph): Promise<void> {
     const system = nodeByName(graph, SYSTEM_NODE)
-    if (!this.assertedOutput && cfg.prefs.defaultOutput && system !== undefined && hasHardware(cfg)) {
+    // Only with a connected hardware bus: with every output away, sid-mixer as the default would be silence.
+    // Until then assertedOutput stays false, so a later pass tries again.
+    if (!this.assertedOutput && cfg.prefs.defaultOutput && system !== undefined && hasConnectedHardware(cfg, graph)) {
       this.assertedOutput = true
       if (graph.defaults.sink !== SYSTEM_NODE) {
         const current = graph.defaults.sink
@@ -584,7 +720,7 @@ export class Mixer {
       this.assertedMic = true
       if (graph.defaults.source !== micOut.name) {
         const current = graph.defaults.source
-        if (current !== null && !current.startsWith(NODE_PREFIX)) {
+        if (current !== null) {
           this.store.set(setPref(this.cfg, "previousSource", current))
         }
         await wpctlSetDefault(micOut.id)
@@ -593,24 +729,33 @@ export class Mixer {
   }
 
   private async setDefault(node: Node): Promise<void> {
+    this.assertLive()
     if (!(await wpctlSetDefault(node.id)).ok) {
       throw new Error(DEFAULT_FAILED)
     }
   }
 
+  // Restore decisions use the last graph PipeWire reported: once pw-dump is gone (the whole service is being
+  // stopped) the live graph is empty and would make these look as if there was nothing to restore.
+  private restoreGraph(): Graph {
+    return this.connected ? this.graph : this.lastGraph
+  }
+
   private async restoreOutput(): Promise<void> {
+    const graph = this.restoreGraph()
     const previous = this.cfg.prefs.previousSink
-    const node = previous === null ? undefined : nodeByName(this.graph, previous)
-    if (this.graph.defaults.sink === SYSTEM_NODE && node?.kind === "hw-sink") {
+    const node = previous === null ? undefined : nodeByName(graph, previous)
+    if (graph.defaults.sink === SYSTEM_NODE && node?.kind === "hw-sink") {
       console.log(`sid-mixerd: default output back to ${node.name}`)
       await wpctlSetDefault(node.id)
     }
   }
 
   private async restoreMic(): Promise<void> {
+    const graph = this.restoreGraph()
     const previous = this.cfg.prefs.previousSource
-    const node = previous === null ? undefined : nodeByName(this.graph, previous)
-    if (this.graph.defaults.source?.startsWith(NODE_PREFIX) === true && node?.kind === "hw-source") {
+    const node = previous === null ? undefined : nodeByName(graph, previous)
+    if (graph.defaults.source?.startsWith(NODE_PREFIX) === true && node?.kind === "hw-source") {
       console.log(`sid-mixerd: default mic back to ${node.name}`)
       await wpctlSetDefault(node.id)
     }

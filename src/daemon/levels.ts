@@ -1,7 +1,8 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import type Gst from "gi://Gst?version=1.0"
-import type { Levels } from "../core/types.js"
+import { spaJsonString } from "../core/spa.js"
+import { type Levels, METER_APP_NAME } from "../core/types.js"
 
 const INTERVAL_NS = 33333333
 const EMIT_MS = 33
@@ -141,9 +142,12 @@ export class LevelMeter {
       const pipeline = new gst.Pipeline()
       const source = make("pipewiresrc")
       source.set_property("target-object", target.node)
-      if (target.sink) {
-        source.set_property("stream-properties", gst.Structure.new_from_string("props,stream.capture.sink=true"))
-      }
+      // Marked as ours so the HFP warning never takes a meter for an app using the headset microphone.
+      const props = [
+        `application.name=${spaJsonString(METER_APP_NAME)}`,
+        ...(target.sink ? ["stream.capture.sink=true"] : []),
+      ]
+      source.set_property("stream-properties", gst.Structure.new_from_string(`props,${props.join(",")}`))
       const caps = make("capsfilter")
       caps.set_property("caps", gst.Caps.from_string("audio/x-raw,channels=2"))
       const level = make("level")
