@@ -8,12 +8,12 @@ import type { IconName } from "./viewModel.js"
 // `gnome-extensions pack` would drop an icons/ folder from the extensions.gnome.org zip. Each icon is rendered
 // as a Gio.BytesIcon with the stroke colour baked in. Hex values mirror src/tokens.json (checked by a test).
 export const TONES = {
-  ink: "#E9DEFF", // color-ink
-  dim: "#9D8CC4", // color-ink-dim
-  faint: "#6B5C8F", // color-ink-faint
-  danger: "#FF6B8A", // color-danger
+  ink: "#E8E9EB", // color-ink
+  dim: "#A2A6AD", // color-ink-dim
+  faint: "#6C7179", // color-ink-faint
+  danger: "#EE6A5F", // color-danger
   accent: "#A970FF", // color-accent
-  onAccent: "#0E0A16", // color-on-accent
+  onAccent: "#0F1011", // color-on-accent
 } as const
 
 export type Tone = keyof typeof TONES
