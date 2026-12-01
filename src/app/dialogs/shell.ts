@@ -17,7 +17,11 @@ export type DialogHost = {
 
 // Dialog from Doop: 440px card on the scrim; header with title and close, body, footer with the main action last.
 export class DialogShell {
-  readonly root = vbox(["sid-dialog"], 0)
+  readonly root = new Gtk.Box({
+    orientation: Gtk.Orientation.VERTICAL,
+    css_classes: ["sid-dialog"],
+    accessible_role: Gtk.AccessibleRole.DIALOG,
+  })
   readonly body = vbox(["dialog-body"], 14)
   readonly footer = hbox(["dialog-footer"], 8)
   private readonly title: Gtk.Label

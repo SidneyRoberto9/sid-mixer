@@ -57,6 +57,11 @@ export class PopupLayer {
     this.catcher.add_controller(click)
   }
 
+  // The open menu's content, to tell whether it is still the one a late reply was meant for.
+  get active(): Gtk.Widget | null {
+    return this.content
+  }
+
   get isOpen(): boolean {
     return this.content !== null
   }

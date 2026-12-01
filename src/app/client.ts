@@ -43,6 +43,34 @@ const cleanError = (error: unknown): Error => {
   return error instanceof Error ? error : new Error(String(error))
 }
 
+let warned = false
+
+// Anything that is not a version-1 State (an older or newer daemon, a truncated message) is treated as no state.
+const parseState = (json: string): State | null => {
+  let state: State | null = null
+  try {
+    state = JSON.parse(json) as State
+  } catch {
+    state = null
+  }
+  if (
+    state?.version === 1 &&
+    state.pipewire &&
+    Array.isArray(state.sources) &&
+    Array.isArray(state.buses) &&
+    state.order
+  ) {
+    return state
+  }
+
+  if (!warned) {
+    warned = true
+    printerr("sid-mixer: ignoring a state that does not match the version 1 contract")
+  }
+
+  return null
+}
+
 // Thin typed wrapper over the session-bus proxy. It holds no UI state: callers re-render from `State`.
 export class MixerClient {
   private proxy: Gio.DBusProxy | null = null
@@ -98,7 +126,7 @@ export class MixerClient {
     ) => {
       const args = params.deepUnpack() as string[]
       if (signal === "StateChanged" && args[0] !== undefined) {
-        this.emitState(JSON.parse(args[0]) as State)
+        this.emitState(parseState(args[0]))
       } else if (signal === "Levels" && args[0] !== undefined) {
         for (const listener of this.levelListeners) {
           listener(JSON.parse(args[0]) as Levels)
@@ -163,10 +191,10 @@ export class MixerClient {
     await this.call(method, new GLib.Variant(signature, args))
   }
 
-  async getState(): Promise<State> {
+  async getState(): Promise<State | null> {
     const reply = await this.call("GetState", null)
 
-    return JSON.parse((reply.deepUnpack() as string[])[0] ?? "{}") as State
+    return parseState((reply.deepUnpack() as string[])[0] ?? "")
   }
 
   async listDevices(direction: DeviceDirection): Promise<DeviceListItem[]> {

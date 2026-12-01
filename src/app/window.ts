@@ -2,7 +2,7 @@ import Adw from "gi://Adw?version=1"
 import Gdk from "gi://Gdk?version=4.0"
 import GLib from "gi://GLib"
 import Gtk from "gi://Gtk?version=4.0"
-import type { Levels, State, StateBus, StateSource } from "../core/types.js"
+import type { DeviceDirection, Levels, State, StateBus, StateSource } from "../core/types.js"
 import type { MixerClient } from "./client.js"
 import { openChangeDevice } from "./dialogs/changeDevice.js"
 import { openDelay } from "./dialogs/delay.js"
@@ -17,7 +17,7 @@ import { BusRailItem } from "./widgets/busRail.js"
 import { emptyState } from "./widgets/emptyState.js"
 import { IconButton } from "./widgets/iconButton.js"
 import { InlineError } from "./widgets/inlineError.js"
-import { buildMenu, PopupLayer } from "./widgets/menu.js"
+import { buildMenu, type MenuEntry, PopupLayer } from "./widgets/menu.js"
 import { BusRow } from "./widgets/popoverRow.js"
 import { ReorderList } from "./widgets/reorderList.js"
 import { StripWidget } from "./widgets/strip.js"
@@ -88,6 +88,12 @@ export class MixerWindow implements DialogHost {
   private railOpen = false
   private loadingTimer = 0
   private scroller: Gtk.ScrolledWindow
+  private content: Gtk.Widget | null = null
+  private restoreFocus: Gtk.Widget | null = null
+  private notice: InlineError | null = null
+  private emptyKey = ""
+  private firstRunBusy = false
+  private railKey = ""
 
   constructor(
     app: Adw.Application,
@@ -170,6 +176,10 @@ export class MixerWindow implements DialogHost {
     this.dialog = dialog
     this.modal.append(dialog.root)
     this.modal.set_visible(true)
+    // The scrim only covers what is behind the dialog: Tab must not reach it either.
+    this.restoreFocus = this.window.get_focus()
+    this.content?.set_sensitive(false)
+    this.sideLayer.set_sensitive(false)
     GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
       const target = dialog.initialFocus
       if (target instanceof Gtk.Entry) {
@@ -191,153 +201,23 @@ export class MixerWindow implements DialogHost {
     this.modal.remove(this.dialog.root)
     this.modal.set_visible(false)
     this.dialog = null
+    this.content?.set_sensitive(true)
+    this.sideLayer.set_sensitive(true)
+    this.restoreFocus?.grab_focus()
+    this.restoreFocus = null
   }
 
-  openDialog(spec: string): void {
-    const [name = "", arg = ""] = spec.split(":")
-
-    const open: Record<string, () => void> = {
-      "new-bus": () => openNewBus(this),
-      preferences: () => openPreferences(this),
-      remove: () => openRemoveBus(this, arg),
-      delay: () => openDelay(this, arg),
-      rename: () => openRename(this, arg),
-      "change-device": () => openChangeDevice(this, arg),
+  // Handles for devHooks.ts (the screenshot and demo flags). The normal run never reads them.
+  get dev() {
+    return {
+      lists: [this.inputs, this.apps, this.busList],
+      strips: this.strips,
+      rows: this.rows,
+      tooltip: this.tooltip,
+      dialog: this.dialog,
+      current: this.current,
+      openRail: () => this.setRailOpen(true),
     }
-    const start = (): void => open[name]?.()
-    if (this.current) {
-      start()
-    } else {
-      const handle = this.client.getState()
-      handle
-        .then(() =>
-          GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-            start()
-
-            return GLib.SOURCE_REMOVE
-          })
-        )
-        .catch(() => {})
-    }
-  }
-
-  // For screenshots: opens a ··· menu without a pointer.
-  openMenuFor(raw: string): void {
-    const id = this.knownId(raw)
-    const source = this.current?.sources.find((candidate) => candidate.id === id)
-    const bus = this.current?.buses.find((candidate) => candidate.id === id)
-    if (source) {
-      const strip = this.strips.get(id)
-      if (strip) {
-        this.openSourceMenu(strip.menuAnchor, source)
-      }
-    } else if (bus) {
-      const row = this.rows.get(id)
-      if (row) {
-        this.openBusMenu(row.menuAnchor, bus)
-      }
-    }
-  }
-
-  demoDrag(spec: string): void {
-    const [id = "", dx = "0", dy = "0"] = spec.split("~")
-    for (const list of [this.inputs, this.apps, this.busList]) {
-      if (list.demoDrag(id, Number.parseFloat(dx), Number.parseFloat(dy))) {
-        return
-      }
-    }
-  }
-
-  // Dev hook: the Alt+arrow path (animated move + Reorder call) without a keyboard.
-  demoMove(spec: string): void {
-    const [id = "", delta = "0"] = spec.split("~")
-    for (const list of [this.inputs, this.apps, this.busList]) {
-      if (list.ids.includes(id)) {
-        list.moveBy(id, Number.parseInt(delta, 10))
-      }
-    }
-  }
-
-  demoError(spec: string): void {
-    const [id = "", text = ""] = spec.split("~")
-    const message = text.replaceAll("_", " ")
-    this.strips.get(id)?.showError(message)
-    this.rows.get(id)?.showError(message)
-  }
-
-  // Dev flags can't carry spaces, so `_` stands in for them when the literal id is unknown.
-  private knownId(raw: string): string {
-    const ids = [...(this.current?.sources ?? []), ...(this.current?.buses ?? [])].map((target) => target.id)
-
-    return ids.includes(raw) ? raw : raw.replaceAll("_", " ")
-  }
-
-  showTooltipFor(raw: string): void {
-    const id = this.knownId(raw)
-    const strip = this.strips.get(id)
-    const source = this.current?.sources.find((candidate) => candidate.id === id)
-    if (strip && source) {
-      this.tooltip.show(strip.handle, `${source.name} · ${source.pwName}`)
-    }
-  }
-
-  // Dev hooks for screenshots of dialog states: type into the dialog's first field, open its select, press a button.
-  poke(action: string): void {
-    const dialog = this.dialog
-    if (!dialog) {
-      return
-    }
-
-    const [kind = "", value = ""] = action.split("~")
-    const text = value.replaceAll("_", " ")
-    if (kind === "type" && dialog.initialFocus instanceof Gtk.Entry) {
-      dialog.initialFocus.set_text(text)
-    } else if (kind === "select" && dialog.initialFocus instanceof Gtk.Button) {
-      dialog.initialFocus.emit("clicked")
-    } else if (kind === "toggle") {
-      const switches = this.findAll(dialog.root, Gtk.Switch)
-      const last = switches[switches.length - 1]
-      last?.set_active(!last.get_active())
-    } else if (kind === "press") {
-      this.findButton(dialog.root, text)?.emit("clicked")
-    }
-  }
-
-  private findAll<T extends Gtk.Widget>(widget: Gtk.Widget, type: new (...args: never[]) => T): T[] {
-    const found: T[] = []
-    if (widget instanceof type) {
-      found.push(widget)
-    }
-    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
-      found.push(...this.findAll(child, type))
-    }
-
-    return found
-  }
-
-  private findButton(widget: Gtk.Widget, caption: string): Gtk.Button | null {
-    if (widget instanceof Gtk.Button) {
-      let child = widget.get_child()
-      while (child && !(child instanceof Gtk.Label)) {
-        child = child.get_first_child()
-      }
-      if (child instanceof Gtk.Label && child.get_label() === caption) {
-        return widget
-      }
-    }
-
-    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
-      const found = this.findButton(child, caption)
-      if (found) {
-        return found
-      }
-    }
-
-    return null
-  }
-
-  openRailOverlay(): void {
-    this.setRailOpen(true)
   }
 
   // --- chrome ---------------------------------------------------------------------------------------------------
@@ -367,6 +247,7 @@ export class MixerWindow implements DialogHost {
     content.append(this.stack)
     this.banner.set_visible(false)
     this.overlay.set_child(content)
+    this.content = content
 
     this.sideLayer.set_visible(false)
     this.sideLayer.set_margin_top(48)
@@ -391,7 +272,7 @@ export class MixerWindow implements DialogHost {
     breakpoint.connect("apply", () => this.setNarrow(true))
     breakpoint.connect("unapply", () => this.setNarrow(false))
     this.window.add_breakpoint(breakpoint)
-    this.stack.set_visible_child_name("loading")
+    this.stack.set_visible_child_name("empty")
   }
 
   private escape(): boolean {
@@ -636,16 +517,18 @@ export class MixerWindow implements DialogHost {
 
   render(state: State | null): void {
     this.current = state
-    if (!state) {
-      this.stack.set_visible_child_name(this.loadingTimer === 0 ? "loading" : "loading")
-
-      return
-    }
-
     if (this.loadingTimer !== 0) {
       GLib.source_remove(this.loadingTimer)
       this.loadingTimer = 0
     }
+    if (!state) {
+      this.status.set_label("")
+      this.banner.set_visible(false)
+      this.showDaemonDown()
+
+      return
+    }
+
     this.status.set_label(this.statusText(state))
     this.renderBanner(state)
     if (!state.pipewire.connected) {
@@ -662,7 +545,7 @@ export class MixerWindow implements DialogHost {
   private statusText(state: State): string {
     const pw = state.pipewire
     if (!pw.connected) {
-      return `PipeWire desconectado desde ${hhmm(pw.disconnectedSince)} · tentando de novo em 5s`
+      return `PipeWire desconectado desde ${hhmm(pw.disconnectedSince)}`
     }
 
     const rate = pw.rate ? `${(pw.rate / 1000).toString().replace(".", ",")} kHz` : ""
@@ -689,18 +572,31 @@ export class MixerWindow implements DialogHost {
       return
     }
 
-    clearChildren(this.banner)
     const name = state.gnomeOutputName ?? "dispositivo atual"
-    const notice = new InlineError(
-      `O GNOME está tocando direto no ${name}, então o som do sistema não passa pelo mixer.`,
-      "warn",
-      100
-    )
-    notice.addAction(
+    const text = `O GNOME está tocando direto no ${name}, então o som do sistema não passa pelo mixer.`
+    if (this.notice) {
+      this.notice.setText(text)
+
+      return
+    }
+
+    this.notice = new InlineError(text, "warn", 100)
+    this.notice.addAction(
       new SidButton("Tornar sid-mixer o padrão", "secondary", () => this.client.makeDefaultOutput().catch(() => {}))
         .root
     )
-    this.banner.append(notice.root)
+    this.banner.append(this.notice.root)
+  }
+
+  private showDaemonDown(): void {
+    this.setEmpty("daemon-down", () =>
+      emptyState({
+        icon: "alert",
+        tone: "error",
+        title: "O sid-mixer não está rodando",
+        text: "O serviço sid-mixerd não respondeu. As rotas ficam salvas. Inicie com systemctl --user start sid-mixerd.",
+      })
+    )
   }
 
   private showPipewireDown(state: State): void {
@@ -712,57 +608,68 @@ export class MixerWindow implements DialogHost {
       routes + state.buses.length > 0
         ? `Suas ${plural(routes, "rota", "rotas")} e ${plural(state.buses.length, "barramento", "barramentos")} estão salvos e voltam sozinhos quando ele reconectar.`
         : "Suas rotas e barramentos ficam salvos e voltam sozinhos quando ele reconectar."
-    const retry = new SidButton("Tentar de novo", "secondary", () => {
-      this.client
-        .getState()
-        .then((fresh) => this.render(fresh))
-        .catch(() => {})
-    })
-    this.setEmpty(
-      emptyState({
+    const text = `O serviço de áudio parou de responder. ${saved} Se não voltar, rode systemctl --user restart pipewire.`
+    this.setEmpty(`pipewire-down:${text}`, () => {
+      const retry = new SidButton("Tentar de novo", "secondary", () => {
+        this.client
+          .getState()
+          .then((fresh) => this.render(fresh))
+          .catch(() => {})
+      })
+
+      return emptyState({
         icon: "alert",
         tone: "error",
         title: "Sem conexão com o PipeWire",
-        text: `O serviço de áudio parou de responder. ${saved} Se não voltar, rode systemctl --user restart pipewire.`,
+        text,
         actions: [retry.root],
       })
-    )
+    })
   }
 
   private showFirstRun(state: State): void {
     const name = state.gnomeOutputName ?? "sua saída atual"
-    const scratch = new SidButton("Começar do zero", "ghost", () => {
-      this.skipFirstRun = true
-      if (this.current) {
-        this.render(this.current)
-      }
-    })
-    const create = new SidButton(`Criar A1 com ${name}`, "primary", () => {
-      create.setLoading(true)
-      this.client.firstRunSetup(state.gnomeOutputPwName ?? "").catch((error: unknown) => {
-        create.setLoading(false)
-        printerr(`sid-mixer: ${errorMessage(error)}`)
+    const pwName = state.gnomeOutputPwName
+    this.setEmpty(`first-run:${name}:${pwName}`, () => {
+      const scratch = new SidButton("Começar do zero", "ghost", () => {
+        this.skipFirstRun = true
+        this.rerender()
       })
-    })
-    create.setEnabled(state.gnomeOutputPwName !== null)
-    this.setEmpty(
-      emptyState({
+      const create = new SidButton(`Criar A1 com ${name}`, "primary", () => {
+        this.firstRunBusy = true
+        create.setLoading(true)
+        this.client.firstRunSetup(pwName ?? "").catch((error: unknown) => {
+          this.firstRunBusy = false
+          this.emptyKey = ""
+          this.rerender()
+          printerr(`sid-mixer: ${errorMessage(error)}`)
+        })
+      })
+      create.setEnabled(pwName !== null)
+      create.setLoading(this.firstRunBusy)
+
+      return emptyState({
         icon: "headphones",
         title: "Vamos começar pela sua saída atual",
         text: `O GNOME está tocando no ${name}. Crio o A1 com ele e ligo o Som do sistema nele: nada muda no que você ouve, e daí você adiciona outras saídas.`,
         actions: [scratch.root, create.root],
       })
-    )
+    })
   }
 
-  private setEmpty(content: Gtk.Widget): void {
-    let child = this.emptyHolder.get_first_child()
-    while (child) {
-      const next = child.get_next_sibling()
-      this.emptyHolder.remove(child)
-      child = next
+  private rerender(): void {
+    if (this.current) {
+      this.render(this.current)
     }
-    this.emptyHolder.append(content)
+  }
+
+  // The screen is rebuilt only when its key changes, so a StateChanged does not take the keyboard focus away from it.
+  private setEmpty(key: string, build: () => Gtk.Widget): void {
+    if (key !== this.emptyKey) {
+      this.emptyKey = key
+      clearChildren(this.emptyHolder)
+      this.emptyHolder.append(build())
+    }
     this.stack.set_visible_child_name("empty")
     this.sideLayer.set_visible(false)
   }
@@ -860,6 +767,7 @@ export class MixerWindow implements DialogHost {
       this.sidebarStack.set_visible_child_name("empty")
       clearChildren(this.railItems)
       this.rails.clear()
+      this.railKey = ""
 
       return
     }
@@ -899,12 +807,17 @@ export class MixerWindow implements DialogHost {
       }
     }
 
-    clearChildren(this.railItems)
     const railIds = new Set(buses.map((bus) => bus.id))
     for (const id of [...this.rails.keys()]) {
       if (!railIds.has(id)) {
         this.rails.delete(id)
       }
+    }
+    const railKey = buses.map((bus) => `${bus.id}:${bus.label}`).join("|")
+    const rebuild = railKey !== this.railKey
+    if (rebuild) {
+      this.railKey = railKey
+      clearChildren(this.railItems)
     }
     for (const bus of buses) {
       let item = this.rails.get(bus.id)
@@ -913,7 +826,9 @@ export class MixerWindow implements DialogHost {
         this.rails.set(bus.id, item)
       }
       item.update(bus)
-      this.railItems.append(item.root)
+      if (rebuild) {
+        this.railItems.append(item.root)
+      }
     }
   }
 
@@ -953,33 +868,51 @@ export class MixerWindow implements DialogHost {
     }
   }
 
-  private async openSourceMenu(anchor: Gtk.Widget, source: StateSource): Promise<void> {
-    let freeInputs: number | null = null
-    if (source.kind === "mic" || source.kind === "virtual") {
-      try {
-        freeInputs = (await this.client.listDevices("input")).filter((device) => device.state === "free").length
-      } catch {
-        freeInputs = null
-      }
+  // The menu opens at once; the free-device count comes from ListDevices (up to 10 s) and replaces the menu when it
+  // arrives, if it is still the one open.
+  private openDeviceMenu(
+    anchor: Gtk.Widget,
+    title: string,
+    entries: (free: number | null) => MenuEntry[],
+    direction: DeviceDirection | null
+  ): void {
+    const show = (free: number | null): Gtk.Widget => {
+      const menu = buildMenu(title, entries(free), () => this.popups.close())
+      this.popups.open(anchor, menu, { align: "end" })
+
+      return menu
+    }
+    const menu = show(null)
+    if (!direction) {
+      return
     }
 
-    const menu = buildMenu(source.name, sourceMenu(source, freeInputs, this.actions()), () => this.popups.close())
-    this.popups.open(anchor, menu, { align: "end" })
+    this.client
+      .listDevices(direction)
+      .then((devices) => {
+        if (this.popups.active === menu) {
+          show(devices.filter((device) => device.state === "free").length)
+        }
+      })
+      .catch(() => {})
   }
 
-  private async openBusMenu(anchor: Gtk.Widget, bus: StateBus): Promise<void> {
-    let freeOutputs: number | null = null
-    if (bus.kind === "hardware") {
-      try {
-        freeOutputs = (await this.client.listDevices("output")).filter((device) => device.state === "free").length
-      } catch {
-        freeOutputs = null
-      }
-    }
-
-    const menu = buildMenu(bus.label, busMenu(bus, freeOutputs, this.current, this.actions()), () =>
-      this.popups.close()
+  openSourceMenu(anchor: Gtk.Widget, source: StateSource): void {
+    const listed = source.kind === "mic" || source.kind === "virtual"
+    this.openDeviceMenu(
+      anchor,
+      source.name,
+      (free) => sourceMenu(source, free, this.actions()),
+      listed ? "input" : null
     )
-    this.popups.open(anchor, menu, { align: "end" })
+  }
+
+  openBusMenu(anchor: Gtk.Widget, bus: StateBus): void {
+    this.openDeviceMenu(
+      anchor,
+      bus.label,
+      (free) => busMenu(bus, free, this.current, this.actions()),
+      bus.kind === "hardware" ? "output" : null
+    )
   }
 }
