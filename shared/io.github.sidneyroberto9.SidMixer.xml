@@ -67,8 +67,11 @@
     <method name="MakeDefaultOutput"/>
     <!-- Gives GNOME's default output back to the device sid-mixer took it from and turns prefs.defaultOutput off. -->
     <method name="ReleaseDefaultOutput"/>
+    <!-- Makes a virtual bus ("B1") or a physical microphone source (its node.name) GNOME's default microphone, the
+         "microfone principal". Errors: "Só microfone ou barramento virtual pode ser o microfone principal",
+         "Fonte inexistente", "Barramento inexistente". -->
     <method name="SetDefaultMic">
-      <arg type="s" name="busId" direction="in"/>
+      <arg type="s" name="id" direction="in"/>
     </method>
     <method name="SetAutostart">
       <arg type="b" name="on" direction="in"/>

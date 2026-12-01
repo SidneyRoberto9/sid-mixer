@@ -105,7 +105,31 @@ test("loadConfig repairs broken entries instead of trusting them", () => {
   )
   assert.deepEqual(cfg.routes, { system: { A1: true } })
   assert.deepEqual(cfg.order, { inputs: ["system"], apps: [], buses: ["B1", "A1"] })
-  assert.equal(cfg.prefs.defaultMicBus, null)
+  assert.equal(cfg.prefs.defaultMic, null)
+  assert.equal("defaultMicBus" in cfg.prefs, false)
+})
+
+test("loadConfig migrates the old prefs.defaultMicBus to prefs.defaultMic", () => {
+  const buses = [{ id: "A1", devicePwName: "dev.a1" }, { id: "B1" }, { id: "B2" }]
+  const load = (prefs: object): string | null => loadConfig(JSON.stringify({ buses, prefs })).prefs.defaultMic
+  assert.equal(load({ defaultMicBus: "B2" }), "B2")
+  assert.equal(load({ defaultMicBus: "B9" }), null)
+  assert.equal(load({ defaultMicBus: "A1" }), null)
+  assert.equal(load({ defaultMic: "B1", defaultMicBus: "B2" }), "B1")
+  assert.equal(load({ defaultMic: null, defaultMicBus: "B2" }), null)
+})
+
+test("loadConfig keeps a physical mic as defaultMic and drops bus ids and our own nodes that do not fit", () => {
+  const buses = [{ id: "A1", devicePwName: "dev.a1" }, { id: "B1" }]
+  const load = (defaultMic: unknown): string | null =>
+    loadConfig(JSON.stringify({ buses, prefs: { defaultMic } })).prefs.defaultMic
+  assert.equal(load("alsa_input.usb-Blue"), "alsa_input.usb-Blue")
+  assert.equal(load("B1"), "B1")
+  assert.equal(load("B2"), null)
+  assert.equal(load("A1"), null)
+  assert.equal(load("sid-mixer.B1.out"), null)
+  assert.equal(load(""), null)
+  assert.equal(load(7), null)
 })
 
 test("loadConfig keeps a source called __proto__ as plain data", () => {
@@ -184,10 +208,12 @@ test("removeBus deletes the bus, its routes and its order entry", () => {
 
 test("removeBus clears the default mic only when that bus was it", () => {
   const cfg = cfgWith([bus("A1"), bus("B1"), bus("B2")], {
-    prefs: { ...defaultConfig().prefs, defaultMicBus: "B2" },
+    prefs: { ...defaultConfig().prefs, defaultMic: "B2" },
   })
-  assert.equal(removeBus(cfg, "B2").prefs.defaultMicBus, null)
-  assert.equal(removeBus(cfg, "B1").prefs.defaultMicBus, "B2")
+  assert.equal(removeBus(cfg, "B2").prefs.defaultMic, null)
+  assert.equal(removeBus(cfg, "B1").prefs.defaultMic, "B2")
+  const physical = cfgWith([bus("B1")], { prefs: { ...defaultConfig().prefs, defaultMic: "alsa_input.usb-Blue" } })
+  assert.equal(removeBus(physical, "B1").prefs.defaultMic, "alsa_input.usb-Blue")
 })
 
 test("removeBus of the last hardware bus stops sid-mixer being the default output", () => {
@@ -288,12 +314,15 @@ test("setPref sets a preference and keeps the others", () => {
   assert.equal(setPref(cfgWith([]), "previousSink", "old.sink").prefs.previousSink, "old.sink")
 })
 
-test("setPref only accepts an existing virtual bus as default mic, or null", () => {
+test("setPref accepts a virtual bus or a physical mic id as default mic, or null", () => {
   const cfg = cfgWith([bus("A1"), bus("B1")])
-  assert.equal(setPref(cfg, "defaultMicBus", "B1").prefs.defaultMicBus, "B1")
-  assert.equal(setPref(setPref(cfg, "defaultMicBus", "B1"), "defaultMicBus", null).prefs.defaultMicBus, null)
-  assert.throws(() => setPref(cfg, "defaultMicBus", "B2"), err("Barramento inexistente"))
-  assert.throws(() => setPref(cfg, "defaultMicBus", "A1"), err("Só barramento virtual pode ser o microfone padrão"))
+  assert.equal(setPref(cfg, "defaultMic", "B1").prefs.defaultMic, "B1")
+  assert.equal(setPref(cfg, "defaultMic", "alsa_input.usb-Blue").prefs.defaultMic, "alsa_input.usb-Blue")
+  assert.equal(setPref(setPref(cfg, "defaultMic", "B1"), "defaultMic", null).prefs.defaultMic, null)
+  assert.throws(() => setPref(cfg, "defaultMic", "B2"), err("Barramento inexistente"))
+  const notAMic = err("Só microfone ou barramento virtual pode ser o microfone principal")
+  assert.throws(() => setPref(cfg, "defaultMic", "A1"), notAMic)
+  assert.throws(() => setPref(cfg, "defaultMic", "sid-mixer.B1.out"), notAMic)
 })
 
 test("changeDevice swaps the device and keeps alias, delay and routes", () => {

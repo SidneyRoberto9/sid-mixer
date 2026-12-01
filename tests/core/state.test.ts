@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { defaultConfig } from "../../src/core/config.js"
 import { parseGraph } from "../../src/core/pwgraph.js"
-import { buildState, type Runtime, sourceExists } from "../../src/core/state.js"
+import { buildState, defaultMicNode, type Runtime, resolveDefaultMic, sourceExists } from "../../src/core/state.js"
 import {
   BEEP_APP_NAME,
   type Bus,
@@ -105,7 +105,7 @@ const realConfig = (): Config => ({
   buses: [hardware("A1", "Fone", EDIFIER), hardware("A2", "Caixas", ANALOG), virtual("B2", "Chamada")],
   routes: { system: { A1: true, A2: true }, [SNOWBALL]: { B2: true } },
   order: { inputs: [], apps: [], buses: ["A1", "A2", "B2"] },
-  prefs: { ...defaultConfig().prefs, defaultOutput: true, defaultMicBus: "B2" },
+  prefs: { ...defaultConfig().prefs, defaultOutput: true, defaultMic: "B2" },
 })
 
 const withBuses = (buses: Bus[], over: Partial<Config> = {}): Config => ({ ...defaultConfig(), buses, ...over })
@@ -238,6 +238,7 @@ test("buildState names the system source, microphones and apps", () => {
       hidden: false,
       rememberRoutes: true,
       rateNote: null,
+      isDefaultMic: false,
     }
   )
   const mic = source(state, SNOWBALL)
@@ -452,13 +453,13 @@ test("buildState counts routed sources per bus, leaving the system source out", 
 
 test("buildState passes the runtime and preference flags through", () => {
   const cfg = withBuses([virtual("B1"), virtual("B2")], {
-    prefs: { ...defaultConfig().prefs, defaultMicBus: "B2" },
+    prefs: { ...defaultConfig().prefs, defaultMic: "B2" },
   })
   const state = buildState(parseGraph(dump), cfg, { ...runtime, autostart: false })
   assert.equal(state.version, 1)
   assert.equal(state.firstRun, true)
   assert.equal(state.autostart, false)
-  assert.equal(state.defaultMicBus, "B2")
+  assert.equal(state.defaultMic, "B2")
   assert.deepEqual(
     state.buses.map((b) => b.isDefaultMic),
     [false, true]
@@ -551,4 +552,104 @@ test("sourceExists knows the system source, present and remembered sources and n
   for (const id of ["sid-mixer.A1", "A1", "app:Nobody", "bluez_output.00_11_22_33_44_55.1", ""]) {
     assert.equal(sourceExists(graph, cfg, id), false, id)
   }
+})
+
+const micConfig = (defaultMic: string | null): Config =>
+  withBuses([hardware("A1", "Fone", EDIFIER), virtual("B1", "Stream"), virtual("B2", "Chamada")], {
+    prefs: { ...defaultConfig().prefs, defaultMic },
+  })
+
+test("a physical mic can be the default mic: only that source is flagged", () => {
+  const state = buildState(parseGraph(dump), micConfig(SNOWBALL), runtime)
+  assert.equal(state.defaultMic, SNOWBALL)
+  assert.deepEqual(
+    state.sources.filter((s) => s.isDefaultMic).map((s) => s.id),
+    [SNOWBALL]
+  )
+  assert.deepEqual(
+    state.buses.filter((b) => b.isDefaultMic),
+    []
+  )
+})
+
+test("a virtual bus as default mic flags the bus and no source", () => {
+  const state = buildState(parseGraph(dump), micConfig("B2"), runtime)
+  assert.equal(state.defaultMic, "B2")
+  assert.deepEqual(
+    state.buses.map((b) => [b.id, b.isDefaultMic]),
+    [
+      ["A1", false],
+      ["B1", false],
+      ["B2", true],
+    ]
+  )
+  assert.equal(
+    state.sources.some((s) => s.isDefaultMic),
+    false
+  )
+  assert.equal(
+    state.sources.some((s) => s.id === "B2"),
+    false
+  )
+})
+
+test("an unplugged default mic stays listed as a disconnected source so the popover can name it", () => {
+  const gone = "alsa_input.usb-Rode_NT-USB-00.analog-stereo"
+  const state = buildState(parseGraph(dump), micConfig(gone), runtime)
+  const entry = source(state, gone)
+  assert.equal(entry.connected, false)
+  assert.equal(entry.isDefaultMic, true)
+  assert.equal(state.defaultMic, gone)
+})
+
+test("no default mic: state.defaultMic is null and nothing is flagged", () => {
+  const state = buildState(parseGraph(dump), micConfig(null), runtime)
+  assert.equal(state.defaultMic, null)
+  assert.equal(
+    state.sources.some((s) => s.isDefaultMic),
+    false
+  )
+})
+
+const busOut = (id: string): Fake => ({ id: 900, name: `sid-mixer.${id}.out`, mediaClass: "Audio/Source", out: STEREO })
+
+test("resolveDefaultMic returns the node to make the default: a mic source or a virtual bus output", () => {
+  const graph = graphWith([busOut("B2")])
+  assert.equal(resolveDefaultMic(graph, micConfig(null), SNOWBALL)?.name, SNOWBALL)
+  assert.equal(resolveDefaultMic(graph, micConfig(null), "B2")?.name, "sid-mixer.B2.out")
+  assert.equal(resolveDefaultMic(graph, micConfig(null), "B1"), undefined)
+})
+
+test("resolveDefaultMic: a mic that is not plugged in has no node yet", () => {
+  const gone = "alsa_input.usb-Rode_NT-USB-00.analog-stereo"
+  const cfg: Config = { ...micConfig(null), sources: { [gone]: { name: "Rode" } } }
+  assert.equal(resolveDefaultMic(parseGraph(dump), cfg, gone), undefined)
+})
+
+test("resolveDefaultMic rejects what cannot be a microphone, in Brazilian Portuguese", () => {
+  const graph = parseGraph(dump)
+  const cfg = micConfig(null)
+  const why = (id: string): string | undefined => {
+    try {
+      resolveDefaultMic(graph, cfg, id)
+    } catch (error) {
+      return (error as Error).message
+    }
+    return undefined
+  }
+  const notAMic = "Só microfone ou barramento virtual pode ser o microfone principal"
+  assert.equal(why("A1"), notAMic)
+  assert.equal(why("system"), notAMic)
+  assert.equal(why(CHROME), notAMic)
+  assert.equal(why("B7"), "Barramento inexistente")
+  assert.equal(why("alsa_input.nope"), "Fonte inexistente")
+})
+
+test("defaultMicNode finds the node of the chosen mic or bus, and nothing when unset or absent", () => {
+  const graph = graphWith([busOut("B2")])
+  assert.equal(defaultMicNode(graph, micConfig(null)), undefined)
+  assert.equal(defaultMicNode(graph, micConfig(SNOWBALL))?.name, SNOWBALL)
+  assert.equal(defaultMicNode(graph, micConfig("B2"))?.name, "sid-mixer.B2.out")
+  assert.equal(defaultMicNode(graph, micConfig("B1")), undefined)
+  assert.equal(defaultMicNode(parseGraph(dump), micConfig("alsa_input.nope")), undefined)
 })

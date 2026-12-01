@@ -12,7 +12,7 @@
   "gnomeOutputPwName": null,
   "gnomeInputName": null,
   "gnomeInputPwName": null,
-  "defaultMicBus": null,
+  "defaultMic": null,
   "autostart": true,
   "sources": [],
   "buses": [],

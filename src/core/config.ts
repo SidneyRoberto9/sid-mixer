@@ -28,6 +28,7 @@ const UNKNOWN_BUS = "Barramento inexistente"
 const BAD_KIND = "Tipo de barramento inválido"
 const NAME_TOO_LONG = `Nome muito longo (máximo ${MAX_NAME_LENGTH} caracteres)`
 const PICK_OUTPUT = "Escolha uma saída"
+export const NOT_A_MIC = "Só microfone ou barramento virtual pode ser o microfone principal"
 
 export type AliasCheck = { ok: true } | { ok: false; message: string }
 
@@ -38,7 +39,7 @@ export const defaultConfig = (): Config => ({
   routes: {},
   sources: {},
   order: { inputs: [], apps: [], buses: [] },
-  prefs: { defaultOutput: false, defaultMicBus: null, autostart: true, previousSink: null, previousSource: null },
+  prefs: { defaultOutput: false, defaultMic: null, autostart: true, previousSink: null, previousSource: null },
 })
 
 type Rec = Record<string, unknown>
@@ -140,13 +141,25 @@ const parseOrder = (raw: unknown, buses: Bus[]): Config["order"] => {
   }
 }
 
+// A bus id must name an existing virtual bus; anything else is a mic source id (checked against the graph by the daemon).
+const parseDefaultMic = (value: unknown, buses: Bus[]): string | null => {
+  if (typeof value !== "string" || value === "" || isOwnNode(value)) {
+    return null
+  }
+  if (isBusId(value)) {
+    return buses.some((bus) => bus.id === value && bus.kind === "virtual") ? value : null
+  }
+  return value
+}
+
 const parsePrefs = (raw: unknown, buses: Bus[]): Prefs => {
   const prefs = isRec(raw) ? raw : {}
   const defaults = defaultConfig().prefs
-  const mic = buses.find((bus) => bus.id === prefs.defaultMicBus && bus.kind === "virtual")
+  // Files from before the physical mic could be chosen carry the bus id as prefs.defaultMicBus.
+  const mic = "defaultMic" in prefs ? prefs.defaultMic : prefs.defaultMicBus
   return {
     defaultOutput: bool(prefs.defaultOutput, defaults.defaultOutput),
-    defaultMicBus: mic?.id ?? null,
+    defaultMic: parseDefaultMic(mic, buses),
     autostart: bool(prefs.autostart, defaults.autostart),
     previousSink: typeof prefs.previousSink === "string" && !isOwnNode(prefs.previousSink) ? prefs.previousSink : null,
     previousSource:
@@ -281,7 +294,7 @@ export const removeBus = (cfg: Config, busId: string): Config => {
     order: { ...cfg.order, buses: cfg.order.buses.filter((id) => id !== busId) },
     prefs: {
       ...cfg.prefs,
-      defaultMicBus: cfg.prefs.defaultMicBus === busId ? null : cfg.prefs.defaultMicBus,
+      defaultMic: cfg.prefs.defaultMic === busId ? null : cfg.prefs.defaultMic,
       defaultOutput: cfg.prefs.defaultOutput && !lastHardware,
     },
   }
@@ -358,8 +371,10 @@ export const setSourceFlag = (
 ): Config => patchSource(cfg, sourceId, { [flag]: value })
 
 export const setPref = <K extends keyof Prefs>(cfg: Config, key: K, value: Prefs[K]): Config => {
-  if (key === "defaultMicBus" && typeof value === "string" && findBus(cfg, value).kind !== "virtual") {
-    throw new Error("Só barramento virtual pode ser o microfone padrão")
+  if (key === "defaultMic" && typeof value === "string") {
+    if (isOwnNode(value) || (isBusId(value) && findBus(cfg, value).kind !== "virtual")) {
+      throw new Error(NOT_A_MIC)
+    }
   }
   if ((key === "previousSink" || key === "previousSource") && isOwnNode(value)) {
     return cfg

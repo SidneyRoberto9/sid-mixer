@@ -8,10 +8,10 @@ const dir = fileURLToPath(new URL("../../../tests/fixtures/", import.meta.url))
 const files = readdirSync(dir).filter((f) => /^state-.+\.json$/.test(f))
 
 const TOP =
-  "version pipewire firstRun isDefaultOutput gnomeOutputName gnomeOutputPwName gnomeInputName gnomeInputPwName defaultMicBus autostart sources buses order"
+  "version pipewire firstRun isDefaultOutput gnomeOutputName gnomeOutputPwName gnomeInputName gnomeInputPwName defaultMic autostart sources buses order"
 const WARNING = "kind byApp appSourceId suggestedMicPwName suggestedMicName"
 const SOURCE =
-  "id kind group name originalName detail pwName connected muted volumeDb routes pinned hidden rememberRoutes rateNote"
+  "id kind group name originalName detail pwName connected muted volumeDb routes pinned hidden rememberRoutes rateNote isDefaultMic"
 const BUS =
   "id kind alias label device connected muted volumeDb delayMs suggestedDelayMs isDefaultMic pinned sourcesCount warning rateNote"
 const keys = (list: string): string[] => list.split(" ").sort()
@@ -36,6 +36,22 @@ for (const file of files) {
     for (const source of state.sources) {
       assert.deepEqual(Object.keys(source).sort(), keys(SOURCE), `source ${source.id}`)
       assert.deepEqual(Object.keys(source.routes).sort(), [...busIds].sort(), `routes of ${source.id}`)
+    }
+
+    const flagged = [
+      ...state.sources.filter((s) => s.isDefaultMic).map((s) => s.id),
+      ...state.buses.filter((b) => b.isDefaultMic).map((b) => b.id),
+    ]
+    assert.deepEqual(flagged, state.defaultMic === null ? [] : [state.defaultMic])
+    if (state.defaultMic !== null) {
+      const owner = [
+        ...state.sources.filter((s) => s.kind === "mic"),
+        ...state.buses.filter((b) => b.kind === "virtual"),
+      ]
+      assert.ok(
+        owner.some((o) => o.id === state.defaultMic),
+        "defaultMic names a mic source or a virtual bus"
+      )
     }
   })
 }

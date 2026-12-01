@@ -12,7 +12,7 @@
   "gnomeOutputPwName": "alsa_output.usb-Kingston_HyperX_Cloud_II-00.analog-stereo",
   "gnomeInputName": "Microfone Blue Yeti",
   "gnomeInputPwName": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
-  "defaultMicBus": "B1",
+  "defaultMic": "B1",
   "autostart": true,
   "sources": [
     {
@@ -35,7 +35,8 @@
       "pinned": true,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
@@ -57,7 +58,8 @@
       "pinned": true,
       "hidden": false,
       "rememberRoutes": false,
-      "rateNote": "44,1 kHz → 48 kHz"
+      "rateNote": "44,1 kHz → 48 kHz",
+      "isDefaultMic": false
     },
     {
       "id": "app:Discord",
@@ -79,7 +81,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "app:Spotify",
@@ -101,7 +104,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     }
   ],
   "buses": [

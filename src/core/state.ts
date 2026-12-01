@@ -1,7 +1,9 @@
+import { isBusId, NOT_A_MIC, setPref } from "./config.js"
 import {
   APP_PREFIX,
   appSourceId,
   busDevice,
+  busOutNodeName,
   isBusConnected,
   nodeByName,
   SYSTEM_ID,
@@ -86,11 +88,15 @@ const makeSource = (cfg: Config, views: BusView[], draft: Draft): StateSource =>
     hidden: own.hidden ?? false,
     rememberRoutes: own.rememberRoutes ?? true,
     rateNote: draft.rateNote,
+    isDefaultMic: draft.kind === "mic" && cfg.prefs.defaultMic === draft.id,
   }
 }
 
+// An unplugged mic stays listed while it has a route, a name, or is the default mic (so the popover can still name it).
 const hasRememberedRoute = (cfg: Config, id: string): boolean =>
-  Object.values(cfg.routes[id] ?? {}).some(Boolean) || cfg.sources[id]?.name !== undefined
+  Object.values(cfg.routes[id] ?? {}).some(Boolean) ||
+  cfg.sources[id]?.name !== undefined ||
+  cfg.prefs.defaultMic === id
 
 const drafts = (graph: Graph, cfg: Config, isDefaultOutput: boolean): Draft[] => {
   const nodes = [...graph.nodes.values()].sort(byId)
@@ -119,8 +125,17 @@ const drafts = (graph: Graph, cfg: Config, isDefaultOutput: boolean): Draft[] =>
       })
     )
   const present = new Set(mics.map((mic) => mic.id))
-  const remembered = [...new Set([...Object.keys(cfg.routes), ...Object.keys(cfg.sources)])]
-    .filter((id) => id !== SYSTEM_ID && !id.startsWith(APP_PREFIX) && !present.has(id) && hasRememberedRoute(cfg, id))
+  const known = [...Object.keys(cfg.routes), ...Object.keys(cfg.sources), cfg.prefs.defaultMic ?? ""]
+  const remembered = [...new Set(known)]
+    .filter(
+      (id) =>
+        id !== "" &&
+        id !== SYSTEM_ID &&
+        !id.startsWith(APP_PREFIX) &&
+        !isBusId(id) &&
+        !present.has(id) &&
+        hasRememberedRoute(cfg, id)
+    )
     .map(
       (id): Draft => ({
         id,
@@ -226,6 +241,33 @@ export const gnomeInput = (graph: Graph, cfg: Config): Node | undefined => {
 export const sourceExists = (graph: Graph, cfg: Config, id: string): boolean =>
   drafts(graph, cfg, false).some((draft) => draft.id === id)
 
+// The PipeWire node a default-mic id stands for: a virtual bus's output, or a hardware microphone.
+const micNode = (graph: Graph, id: string): Node | undefined => {
+  const node = nodeByName(graph, isBusId(id) ? busOutNodeName(id) : id)
+  return node?.kind === "sid" || node?.kind === "hw-source" ? node : undefined
+}
+
+// The node of the mic the config chose as default; undefined while unset, unplugged or (a bus) still starting.
+export const defaultMicNode = (graph: Graph, cfg: Config): Node | undefined =>
+  cfg.prefs.defaultMic === null ? undefined : micNode(graph, cfg.prefs.defaultMic)
+
+// Validates what SetDefaultMic was asked for (throws the pt-BR message) and returns the node to make the default,
+// or undefined when that mic or bus has no node right now.
+export const resolveDefaultMic = (graph: Graph, cfg: Config, id: string): Node | undefined => {
+  if (isBusId(id)) {
+    setPref(cfg, "defaultMic", id)
+    return micNode(graph, id)
+  }
+  const draft = drafts(graph, cfg, false).find((candidate) => candidate.id === id)
+  if (draft === undefined) {
+    throw new Error("Fonte inexistente")
+  }
+  if (draft.kind !== "mic") {
+    throw new Error(NOT_A_MIC)
+  }
+  return micNode(graph, id)
+}
+
 export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State => {
   const isDefaultOutput = graph.defaults.sink === SYSTEM_NODE
   const views = cfg.buses.map((bus): BusView => {
@@ -253,7 +295,7 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
       volumeDb: bus.volumeDb,
       delayMs: bus.delayMs,
       suggestedDelayMs: suggestions[bus.id] ?? null,
-      isDefaultMic: cfg.prefs.defaultMicBus === bus.id,
+      isDefaultMic: cfg.prefs.defaultMic === bus.id,
       pinned: bus.pinned,
       sourcesCount: sources.filter((s) => s.id !== SYSTEM_ID && cfg.routes[s.id]?.[bus.id] === true).length,
       warning: device === undefined ? null : hfpWarning(graph, device, sources),
@@ -277,7 +319,7 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
     gnomeOutputPwName: gnomeOutput(graph, cfg)?.name ?? null,
     gnomeInputName: input?.description ?? null,
     gnomeInputPwName: input?.name ?? null,
-    defaultMicBus: cfg.prefs.defaultMicBus,
+    defaultMic: cfg.prefs.defaultMic,
     autostart: runtime.autostart,
     sources,
     buses,

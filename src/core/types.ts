@@ -95,7 +95,8 @@ export type Order = {
 
 export type Prefs = {
   defaultOutput: boolean
-  defaultMicBus: string | null
+  // The microphone GNOME records from by default (what Discord/Meet hear): a virtual bus id ("B1") or a mic source id.
+  defaultMic: string | null
   autostart: boolean
   previousSink: string | null
   previousSource: string | null
@@ -127,6 +128,8 @@ export type StateSource = {
   hidden: boolean
   rememberRoutes: boolean
   rateNote: string | null
+  // True for the one mic source that is the default microphone (always false for system, virtual and app sources).
+  isDefaultMic: boolean
 }
 
 export type StateDevice = {
@@ -185,7 +188,8 @@ export type State = {
   // Null when that device is not a present input.
   gnomeInputName: string | null
   gnomeInputPwName: string | null
-  defaultMicBus: string | null
+  // prefs.defaultMic as it is: a virtual bus id or a mic source id (even one that is unplugged), null when not set.
+  defaultMic: string | null
   autostart: boolean
   sources: StateSource[]
   buses: StateBus[]

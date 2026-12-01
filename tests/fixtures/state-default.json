@@ -12,7 +12,7 @@
   "gnomeOutputPwName": "alsa_output.usb-Kingston_HyperX_Cloud_II-00.analog-stereo",
   "gnomeInputName": "Microfone Blue Yeti",
   "gnomeInputPwName": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
-  "defaultMicBus": "B2",
+  "defaultMic": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
   "autostart": true,
   "sources": [
     {
@@ -35,7 +35,8 @@
       "pinned": true,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
@@ -57,7 +58,8 @@
       "pinned": true,
       "hidden": false,
       "rememberRoutes": false,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": true
     },
     {
       "id": "alsa_input.usb-FIFINE_Microphone_K669B-00.analog-stereo",
@@ -79,7 +81,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": false,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "alsa_input.platform-snd_aloop.0.analog-stereo",
@@ -101,7 +104,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": false,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "app:Firefox",
@@ -123,7 +127,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "app:Discord",
@@ -145,7 +150,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "app:Spotify",
@@ -167,7 +173,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     },
     {
       "id": "app:Google Chrome",
@@ -189,7 +196,8 @@
       "pinned": false,
       "hidden": false,
       "rememberRoutes": true,
-      "rateNote": null
+      "rateNote": null,
+      "isDefaultMic": false
     }
   ],
   "buses": [
@@ -269,7 +277,7 @@
       "volumeDb": -6,
       "delayMs": 0,
       "suggestedDelayMs": null,
-      "isDefaultMic": true,
+      "isDefaultMic": false,
       "pinned": false,
       "sourcesCount": 2,
       "warning": null,

@@ -93,8 +93,11 @@ const emit = (signal: string, json: string): void => {
 }
 
 const commit = (): void => {
+  for (const source of state.sources) {
+    source.isDefaultMic = source.kind === "mic" && source.id === state.defaultMic
+  }
   for (const bus of state.buses) {
-    bus.isDefaultMic = bus.id === state.defaultMicBus
+    bus.isDefaultMic = bus.id === state.defaultMic
     bus.sourcesCount = state.sources.filter((s) => s.kind !== "system" && s.routes[bus.id] === "on").length
   }
   emit("StateChanged", JSON.stringify(state))
@@ -231,8 +234,8 @@ const dbus = {
     for (const source of state.sources) {
       delete source.routes[busId]
     }
-    if (state.defaultMicBus === busId) {
-      state.defaultMicBus = null
+    if (state.defaultMic === busId) {
+      state.defaultMic = null
     }
     if (state.buses.every((b) => b.kind !== "hardware")) {
       state.isDefaultOutput = false
@@ -324,12 +327,29 @@ const dbus = {
     commit()
   },
 
-  SetDefaultMic: (busId: string): void => {
-    if (need(findBus(busId)).kind !== "virtual") {
-      throw new Error("Só um barramento virtual pode ser o microfone padrão.")
+  SetDefaultMic: (id: string): void => {
+    if (/^[AB][1-9]$/.test(id)) {
+      const bus = findBus(id)
+      if (!bus) {
+        throw new Error("Barramento inexistente")
+      }
+      if (bus.kind !== "virtual") {
+        throw new Error("Só microfone ou barramento virtual pode ser o microfone principal")
+      }
+    } else {
+      const source = findSource(id)
+      if (!source) {
+        throw new Error("Fonte inexistente")
+      }
+      if (source.kind !== "mic") {
+        throw new Error("Só microfone ou barramento virtual pode ser o microfone principal")
+      }
+      if (!source.connected) {
+        throw new Error("Esse microfone não está mais disponível.")
+      }
     }
 
-    state.defaultMicBus = busId
+    state.defaultMic = id
     commit()
   },
 
