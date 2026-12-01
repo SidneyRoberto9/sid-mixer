@@ -637,17 +637,17 @@ export class Mixer {
         await pwUnlink(id)
       }
     }
-    for (const [outPort, inPort] of plan.add) {
-      if (!this.due(`link|${outPort}|${inPort}`)) {
-        continue
-      }
-      const result = await pwLink(outPort, inPort)
-      if (!result.ok && !result.err.includes("File exists")) {
-        const source = this.sourceOfPort(graph, outPort)
-        console.log(`sid-mixerd: pw-link ${outPort} ${inPort} failed: ${result.err.trim()}`)
-        this.out.error(source ?? "", "Não consegui conectar essa rota. Tente de novo.")
-      }
-    }
+    const adds = plan.add.filter(([outPort, inPort]) => this.due(`link|${outPort}|${inPort}`))
+    await Promise.all(
+      adds.map(async ([outPort, inPort]) => {
+        const result = await pwLink(outPort, inPort)
+        if (!result.ok && !result.err.includes("File exists")) {
+          const source = this.sourceOfPort(graph, outPort)
+          console.log(`sid-mixerd: pw-link ${outPort} ${inPort} failed: ${result.err.trim()}`)
+          this.out.error(source ?? "", "Não consegui conectar essa rota. Tente de novo.")
+        }
+      })
+    )
   }
 
   private sourceOfPort(graph: Graph, portId: number): string | undefined {
