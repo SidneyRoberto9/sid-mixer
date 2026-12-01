@@ -3,14 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import type { State } from "../../src/core/types.js"
-import {
-  buildPopoverModel,
-  dbToPos,
-  formatDb,
-  formatStats,
-  panelState,
-  posToDb,
-} from "../../src/extension/viewModel.js"
+import { buildPopoverModel, dbToPos, formatStats, panelState, posToDb } from "../../src/extension/viewModel.js"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const fixture = (name: string): State =>
@@ -24,9 +17,6 @@ test("fader maps -inf..+6 dB to 0..1 and back, one decimal", () => {
   for (const db of [-24, -12, -6, -1.5, 0, 3.5, 6]) {
     assert.equal(posToDb(dbToPos(db)), db)
   }
-  assert.equal(formatDb(null), "-∞")
-  assert.equal(formatDb(-22.5), "-22.5")
-  assert.equal(formatDb(-0.04), "0.0")
 })
 
 test("popover model: system row first, then pinned sources, then pinned buses", () => {
@@ -98,10 +88,15 @@ test("panel icon: error when the daemon or PipeWire is down, micmuted when the d
   assert.equal(panelState(fixture("pwdown")), "error")
   assert.equal(panelState(fixture("default")), "normal")
   const state = fixture("default")
-  const mic = state.buses.find((b) => b.id === state.defaultMicBus)
+  const mic = state.sources.find((s) => s.id === state.defaultMic)
   assert.ok(mic)
   mic.muted = true
   assert.equal(panelState(state), "micmuted")
+  const bus = fixture("system3")
+  const virtual = bus.buses.find((b) => b.id === bus.defaultMic)
+  assert.ok(virtual)
+  virtual.muted = true
+  assert.equal(panelState(bus), "micmuted")
 })
 
 test("embedded icon colours mirror the design tokens", () => {
@@ -112,6 +107,7 @@ test("embedded icon colours mirror the design tokens", () => {
     dim: "color-ink-dim",
     faint: "color-ink-faint",
     danger: "color-danger",
+    accent: "color-accent",
     onAccent: "color-on-accent",
   }
   for (const [tone, token] of Object.entries(expected)) {
@@ -163,11 +159,90 @@ test("popover fallback: no default input row when GNOME's default microphone is 
 })
 
 test("popover fallback: the default input row falls back to the default mic bus only without a known GNOME microphone", () => {
+  const state = fixture("system3")
+  state.firstRun = true
+  state.gnomeInputPwName = null
+  state.gnomeInputName = null
+  const row = buildPopoverModel(state).sections[0]?.rows[1]
+  assert.equal(row?.targetId, state.defaultMic)
+  assert.equal(row?.detail, state.buses.find((b) => b.id === state.defaultMic)?.label)
+})
+
+test("popover fallback: without a known GNOME microphone the main mic is a physical one", () => {
   const state = fixture("default")
   state.firstRun = true
   state.gnomeInputPwName = null
   state.gnomeInputName = null
   const row = buildPopoverModel(state).sections[0]?.rows[1]
-  assert.equal(row?.targetId, state.defaultMicBus)
-  assert.equal(row?.detail, state.buses.find((b) => b.id === state.defaultMicBus)?.label)
+  assert.equal(row?.targetId, state.defaultMic)
+  assert.equal(row?.detail, state.sources.find((s) => s.id === state.defaultMic)?.name)
+})
+
+test("popover: the entrada section starts with the mic selector, mics first, then virtual buses, current checked", () => {
+  const state = fixture("default")
+  const section = buildPopoverModel(state).sections.find((s) => s.label === "entrada")
+  const selector = section?.selector
+  assert.ok(selector)
+  assert.equal(selector.title, "Microfone principal")
+  assert.equal(selector.current, "Microfone Blue Yeti")
+  assert.deepEqual(
+    selector.options.map((o) => [o.group, o.label, o.checked, o.disabled, o.detail]),
+    [
+      ["microfones", "Microfone Blue Yeti", true, false, null],
+      ["microfones", "Fifine K669B USB Microphone Analog Stereo", false, true, "desconectado"],
+      ["barramentos virtuais", "B1 · Stream", false, false, "virtual"],
+      ["barramentos virtuais", "B2 · Chamada", false, false, "virtual"],
+    ]
+  )
+})
+
+test("popover: a virtual bus as main mic is the current choice and the other options stay unchecked", () => {
+  const selector = buildPopoverModel(fixture("system3")).sections.find((s) => s.label === "entrada")?.selector
+  assert.equal(selector?.current, "B1 · Chamada")
+  assert.deepEqual(
+    selector?.options.filter((o) => o.checked).map((o) => o.id),
+    ["B1"]
+  )
+})
+
+test("popover: no main mic set shows GNOME's microphone name, or Nenhum, and checks nothing", () => {
+  const state = fixture("default")
+  state.defaultMic = null
+  for (const s of state.sources) {
+    s.isDefaultMic = false
+  }
+  const selector = () => buildPopoverModel(state).sections.find((s) => s.label === "entrada")?.selector
+  assert.equal(selector()?.current, "Microfone Blue Yeti")
+  assert.equal(
+    selector()?.options.some((o) => o.checked),
+    false
+  )
+  state.gnomeInputName = null
+  assert.equal(selector()?.current, "Nenhum")
+})
+
+test("popover: the main mic row and bus row carry the principal flag, no 'microfone padrão' in the bus detail", () => {
+  const state = fixture("default")
+  const rows = buildPopoverModel(state).sections.flatMap((s) => s.rows)
+  assert.deepEqual(
+    rows.filter((r) => r.principal).map((r) => r.targetId),
+    [state.defaultMic]
+  )
+  const bus = fixture("system3")
+  const busRows = buildPopoverModel(bus).sections.flatMap((s) => s.rows)
+  assert.deepEqual(
+    busRows.filter((r) => r.principal).map((r) => r.targetId),
+    ["B1"]
+  )
+  assert.equal(
+    busRows.some((r) => r.detail.includes("padrão")),
+    false
+  )
+})
+
+test("popover: a state without mics or virtual buses has no selector", () => {
+  const state = fixture("default")
+  state.sources = state.sources.filter((s) => s.kind !== "mic")
+  state.buses = state.buses.filter((b) => b.kind !== "virtual")
+  assert.equal(buildPopoverModel(state).sections.find((s) => s.label === "entrada")?.selector ?? null, null)
 })

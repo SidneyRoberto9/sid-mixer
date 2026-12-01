@@ -16,6 +16,9 @@ export type IconName =
   | "bluetooth"
   | "app"
   | "more"
+  | "chevron"
+  | "chevronup"
+  | "check"
 
 export type ToggleModel = { busId: string; state: RouteState }
 
@@ -30,12 +33,27 @@ export type RowModel = {
   volumeDb: number | null
   muted: boolean
   connected: boolean
+  // The mic or bus that is the main microphone: the row shows the "principal" badge.
+  principal: boolean
   // False: the row only names something (no fader, no mute), e.g. a default output sid-mixer does not control.
   controls: boolean
   toggles: ToggleModel[]
 }
 
-export type Section = { label: string | null; rows: RowModel[] }
+export type MicOption = {
+  id: string
+  label: string
+  detail: string | null
+  icon: "mic" | "virtual"
+  checked: boolean
+  disabled: boolean
+  group: "microfones" | "barramentos virtuais"
+}
+
+// The compact "Microfone principal · <current>" row of the entrada section and the list it opens.
+export type MicSelector = { title: string; current: string; options: MicOption[] }
+
+export type Section = { label: string | null; selector: MicSelector | null; rows: RowModel[] }
 
 export type PopoverModel = {
   mode: "rows" | "fallback"
@@ -90,8 +108,6 @@ export const posToDb = (pos: number): number | null => {
 
   return 6
 }
-
-export const formatDb = (db: number | null): string => (db === null ? "-∞" : (Math.round(db * 10) / 10).toFixed(1))
 
 // Meter fill (0..1): the accent/warn border of the Doop Meter sits at 78 %, clip at 94 %, 0 dBFS = 94 %.
 export const levelToFrac = (db: number): number => Math.min(1, Math.max(0, 0.94 + db * (0.16 / 6)))
@@ -150,6 +166,7 @@ const sourceRow = (source: StateSource, buses: StateBus[]): RowModel => {
     volumeDb: source.volumeDb,
     muted: source.muted,
     connected: source.connected,
+    principal: source.isDefaultMic,
     controls: true,
     toggles: toggles(source, buses),
   }
@@ -158,7 +175,7 @@ const sourceRow = (source: StateSource, buses: StateBus[]): RowModel => {
 const busDetail = (bus: StateBus): string => {
   const parts = bus.device
     ? [bus.device.name, bus.rateNote, bus.delayMs > 0 ? `+${bus.delayMs} ms` : null]
-    : ["virtual", bus.isDefaultMic ? "microfone padrão" : null]
+    : ["virtual"]
 
   return [...parts, bus.connected ? null : "desconectado"].filter(Boolean).join(" · ")
 }
@@ -174,6 +191,7 @@ const busRow = (bus: StateBus): RowModel => ({
   volumeDb: bus.volumeDb,
   muted: bus.muted,
   connected: bus.connected,
+  principal: bus.isDefaultMic,
   controls: true,
   toggles: [],
 })
@@ -187,8 +205,14 @@ const pinnedSources = (state: State): StateSource[] =>
 
 const fallbackRows = (state: State): RowModel[] => {
   const system = state.sources.find((s) => s.kind === "system")
-  const mic = state.sources.find((s) => s.kind === "mic" && s.connected && s.id === state.gnomeInputPwName)
-  const micBus = mic ? undefined : state.buses.find((bus) => bus.id === state.defaultMicBus)
+  // GNOME's microphone, or while that is unknown the main mic sid-mixer chose.
+  const mic = state.sources.find(
+    (s) =>
+      s.kind === "mic" &&
+      s.connected &&
+      s.id === (state.gnomeInputPwName === null ? state.defaultMic : state.gnomeInputPwName)
+  )
+  const micBus = mic ? undefined : state.buses.find((bus) => bus.id === state.defaultMic)
   const rows: RowModel[] = []
   if (system) {
     rows.push({
@@ -202,6 +226,7 @@ const fallbackRows = (state: State): RowModel[] => {
       volumeDb: system.volumeDb,
       muted: system.muted,
       connected: system.connected,
+      principal: false,
       // Som do sistema only is GNOME's output while sid-mixer is the default: otherwise its fader would move nothing.
       controls: state.isDefaultOutput,
       toggles: [],
@@ -219,12 +244,55 @@ const fallbackRows = (state: State): RowModel[] => {
       volumeDb: mic ? mic.volumeDb : (micBus?.volumeDb ?? null),
       muted: mic ? mic.muted : (micBus?.muted ?? false),
       connected: true,
+      principal: false,
       controls: true,
       toggles: [],
     })
   }
 
   return rows
+}
+
+const MIC_TITLE = "Microfone principal"
+
+// Physical mics first, then virtual buses. A mic that is unplugged stays in the list, dimmed, with the reason.
+const micSelector = (state: State): MicSelector | null => {
+  const mics = state.sources
+    .filter((source) => source.kind === "mic")
+    .map(
+      (source): MicOption => ({
+        id: source.id,
+        label: source.name,
+        detail: source.connected ? null : "desconectado",
+        icon: "mic",
+        checked: source.isDefaultMic,
+        disabled: !source.connected,
+        group: "microfones",
+      })
+    )
+  const virtual = state.buses
+    .filter((bus) => bus.kind === "virtual")
+    .map(
+      (bus): MicOption => ({
+        id: bus.id,
+        label: bus.label,
+        detail: "virtual",
+        icon: "virtual",
+        checked: bus.isDefaultMic,
+        disabled: false,
+        group: "barramentos virtuais",
+      })
+    )
+  const options = [...mics, ...virtual]
+  if (options.length === 0) {
+    return null
+  }
+
+  return {
+    title: MIC_TITLE,
+    current: options.find((o) => o.checked)?.label ?? state.gnomeInputName ?? "Nenhum",
+    options,
+  }
 }
 
 const statsOf = (state: State, together: number): PopoverModel["stats"] => {
@@ -248,21 +316,21 @@ export const buildPopoverModel = (state: State): PopoverModel => {
     return {
       mode: "fallback",
       header: "sid-mixer",
-      sections: [{ label: null, rows: fallbackRows(state) }],
+      sections: [{ label: null, selector: null, rows: fallbackRows(state) }],
       stats: statsOf(state, 0),
     }
   }
 
   const sections: Section[] = [
-    { label: null, rows: system ? [sourceRow(system, buses)] : [] },
-    { label: "entrada", rows: sources.map((source) => sourceRow(source, buses)) },
-    { label: "barramentos", rows: pinnedBuses.map(busRow) },
+    { label: null, selector: null, rows: system ? [sourceRow(system, buses)] : [] },
+    { label: "entrada", selector: micSelector(state), rows: sources.map((source) => sourceRow(source, buses)) },
+    { label: "barramentos", selector: null, rows: pinnedBuses.map(busRow) },
   ]
 
   return {
     mode: "rows",
     header: pinned > 4 ? `sid-mixer · ${pinned} fixados` : "sid-mixer",
-    sections: sections.filter((section) => section.rows.length > 0),
+    sections: sections.filter((section) => section.rows.length > 0 || section.selector !== null),
     stats: statsOf(state, system ? routedBuses(system, buses).length : 0),
   }
 }
@@ -277,7 +345,8 @@ export const panelState = (state: State | null): PanelState => {
     return "error"
   }
 
-  const micBus = state.buses.find((bus) => bus.id === state.defaultMicBus)
+  const mic =
+    state.buses.find((bus) => bus.id === state.defaultMic) ?? state.sources.find((s) => s.id === state.defaultMic)
 
-  return micBus?.muted ? "micmuted" : "normal"
+  return mic?.muted ? "micmuted" : "normal"
 }

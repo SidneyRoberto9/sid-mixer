@@ -124,6 +124,11 @@ export class MixerClient {
     this.call("SetVolume", new GLib.Variant("(sd)", [targetId, db === null ? Number.NEGATIVE_INFINITY : db]))
   }
 
+  // A virtual bus id or a physical mic's node.name; errors come back on the Error signal's channel, not here.
+  setDefaultMic(id: string): void {
+    this.call("SetDefaultMic", new GLib.Variant("(s)", [id]))
+  }
+
   setMute(targetId: string, muted: boolean): void {
     this.call("SetMute", new GLib.Variant("(sb)", [targetId, muted]))
   }

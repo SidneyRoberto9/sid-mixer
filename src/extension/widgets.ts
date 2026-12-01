@@ -177,7 +177,7 @@ export class LevelMeter {
   }
 }
 
-export type IconTone = "dim" | "ink" | "faint" | "danger" | "onAccent"
+export type IconTone = "dim" | "ink" | "faint" | "danger" | "accent" | "onAccent"
 
 export const iconButton = (icon: IconName, tone: IconTone, label: string): St.Button => {
   return handCursor(

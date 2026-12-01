@@ -1,6 +1,8 @@
+import type Clutter from "gi://Clutter"
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import Shell from "gi://Shell"
+import St from "gi://St"
 import * as Main from "resource:///org/gnome/shell/ui/main.js"
 import type * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js"
 
@@ -18,6 +20,21 @@ const WINDOW_POLL_MS = 300
 const WINDOW_POLL_TRIES = 100
 const STAGE_WINDOW_X = 24
 const STAGE_WINDOW_Y = 64
+
+// With SID_MIXER_SCREENSHOT_SELECTOR=1 it also clicks the "Microfone principal" row, so the capture shows its list open.
+const findByClass = (actor: Clutter.Actor, name: string): St.Button | null => {
+  if (actor instanceof St.Button && actor.has_style_class_name(name)) {
+    return actor
+  }
+  for (const child of actor.get_children()) {
+    const found = findByClass(child, name)
+    if (found) {
+      return found
+    }
+  }
+
+  return null
+}
 
 const report = (message: string): void => {
   // biome-ignore lint/suspicious/noConsole: dev-only hook, reports to the shell journal
@@ -71,6 +88,13 @@ export const startDevShot = (button: PanelMenu.Button): (() => void) | null => {
         }
       }
       button.menu.open(false)
+      if (GLib.getenv("SID_MIXER_SCREENSHOT_SELECTOR") === "1") {
+        wait(OVERVIEW_HIDE_MS, () => {
+          findByClass(button.menu.actor, "sid-mixer-select")?.emit("clicked", 1)
+          wait(SETTLE_MS, capture)
+        })
+        return
+      }
       wait(SETTLE_MS, capture)
     })
   }

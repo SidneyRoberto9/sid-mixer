@@ -234,7 +234,7 @@ gjs -m "$ROOT/tests/integration/levels-probe.js" 3 | tee "$WORK/peaks.txt"
 
 state >"$OUT/state.json.txt"
 echo "-- final state summary"
-state | jq -c '{def:.isDefaultOutput, mic:.defaultMicBus, buses:[.buses[]|{id,label,delayMs,sug:.suggestedDelayMs,connected}], sources:[.sources[]|{id:(.id|sub("alsa_input.*";"<mic>")),name,hidden,routes}]}'
+state | jq -c '{def:.isDefaultOutput, mic:.defaultMic, buses:[.buses[]|{id,label,delayMs,sug:.suggestedDelayMs,connected}], sources:[.sources[]|{id:(.id|sub("alsa_input.*";"<mic>")),name,hidden,routes}]}'
 pw-link -l | grep -c 'sid-mixer' | sed 's/^/pw-link lines with sid-mixer: /'
 [ "${SHOTS[0]}" = state ] && { echo "(state only)"; exit 0; }
 

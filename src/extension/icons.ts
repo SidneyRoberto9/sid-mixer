@@ -12,6 +12,7 @@ export const TONES = {
   dim: "#9D8CC4", // color-ink-dim
   faint: "#6B5C8F", // color-ink-faint
   danger: "#FF6B8A", // color-danger
+  accent: "#A970FF", // color-accent
   onAccent: "#0E0A16", // color-on-accent
 } as const
 
@@ -38,6 +39,9 @@ const SHAPES: Record<IconName, string> = {
     '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
   bluetooth: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
   app: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  chevronup: '<path d="m18 15-6-6-6 6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 }
 

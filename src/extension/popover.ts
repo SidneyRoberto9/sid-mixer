@@ -4,12 +4,14 @@ import Pango from "gi://Pango"
 import St from "gi://St"
 import type { Levels, State } from "../core/types.js"
 import type { MixerClient } from "./client.js"
+import { formatDb } from "./format.js"
 import { makeIcon, TONES } from "./icons.js"
 import {
   buildPopoverModel,
   dbToPos,
-  formatDb,
   formatStats,
+  type MicOption,
+  type MicSelector,
   type PopoverModel,
   posToDb,
   type RowModel,
@@ -17,6 +19,7 @@ import {
 import {
   actionButton,
   FADER_WIDTH,
+  handCursor,
   iconButton,
   LevelMeter,
   makeFader,
@@ -34,6 +37,9 @@ const ROUTES_PER_LINE = 6
 const RETRY_SECONDS = 5
 const MUTED_FADER_OPACITY = 102
 const DISCONNECTED_FADER_OPACITY = 77
+
+// The icon column of the rows is 20 px + 12 px gap: the selector's text starts on the same line as theirs.
+const SELECT_ICON_GUTTER = 32
 
 const label = (styleClass: string, text = ""): St.Label => new St.Label({ style_class: styleClass, text })
 
@@ -60,6 +66,7 @@ class PopoverRow {
   private model: RowModel
   private icon: St.Icon
   private nameLabel = label("sid-mixer-row-name")
+  private badge = label("sid-mixer-badge", "principal")
   private detailLabel = label("sid-mixer-row-detail")
   private captionLabel = label("sid-mixer-row-caption")
   private captionBox: St.BoxLayout
@@ -92,7 +99,14 @@ class PopoverRow {
     })
     iconBin.set_width(20)
     const texts = new St.BoxLayout({ vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER })
-    texts.add_child(lineBox(this.nameLabel, NAME_LINE))
+    // The "principal" badge sits right after the name, so the name does not expand.
+    this.nameLabel.set({ y_align: Clutter.ActorAlign.CENTER, translation_y: -1 })
+    this.badge.set({ y_align: Clutter.ActorAlign.CENTER })
+    const title = new St.BoxLayout({ x_expand: true })
+    title.set_height(NAME_LINE)
+    title.add_child(this.nameLabel)
+    title.add_child(this.badge)
+    texts.add_child(title)
     texts.add_child(lineBox(this.detailLabel, DETAIL_LINE))
     const head = new St.BoxLayout({ style_class: "sid-mixer-row-head" })
     head.add_child(iconBin)
@@ -131,6 +145,7 @@ class PopoverRow {
   update(model: RowModel): void {
     this.model = model
     this.nameLabel.text = model.title
+    this.badge.visible = model.principal
     this.detailLabel.text = model.detail
     this.captionLabel.text = model.caption ?? ""
     this.captionBox.visible = model.caption !== null
@@ -155,7 +170,7 @@ class PopoverRow {
       this.syncing = true
       this.slider.value = dbToPos(model.volumeDb)
       this.syncing = false
-      this.dbLabel.text = `${formatDb(model.volumeDb)} dB`
+      this.dbLabel.text = formatDb(model.volumeDb)
     }
     for (const toggle of model.toggles) {
       const button = this.toggles.get(toggle.busId)
@@ -201,7 +216,7 @@ class PopoverRow {
     }
 
     const db = posToDb(this.slider.value)
-    this.dbLabel.text = `${formatDb(db)} dB`
+    this.dbLabel.text = formatDb(db)
     this.pendingDb = db
     this.heldUntil = GLib.get_monotonic_time() / 1000 + HOLD_MS
     if (this.sendId === 0) {
@@ -226,6 +241,104 @@ class PopoverRow {
       GLib.source_remove(this.sendId)
       this.sendId = 0
     }
+  }
+}
+
+type SelectorDeps = { open: boolean; onToggle: (open: boolean) => void; pick: (id: string) => void }
+
+const optionButton = (option: MicOption, pick: () => void): St.Button => {
+  const tone = option.disabled ? "faint" : "dim"
+  const name = label("sid-mixer-option-name", option.label)
+  name.set({ x_expand: true, y_align: Clutter.ActorAlign.CENTER })
+  const row = new St.BoxLayout({ style_class: "sid-mixer-option-row", x_expand: true })
+  row.add_child(makeIcon(option.icon, tone))
+  row.add_child(name)
+  if (option.detail) {
+    const detail = label("sid-mixer-option-detail", option.detail)
+    detail.set({ y_align: Clutter.ActorAlign.CENTER })
+    row.add_child(detail)
+  }
+  if (option.checked) {
+    row.add_child(makeIcon("check", "accent"))
+  }
+  const button = handCursor(
+    new St.Button({
+      style_class: "sid-mixer-option",
+      child: row,
+      can_focus: true,
+      reactive: true,
+      track_hover: true,
+      x_expand: true,
+      accessible_name: option.detail ? `${option.label}, ${option.detail}` : option.label,
+    })
+  )
+  setDisabled(button, option.disabled)
+  button.connect("clicked", pick)
+
+  return button
+}
+
+// SelectRow of the Doop design: "Microfone principal · <current>" and the list it opens inline, mics first, then buses.
+class MicSelectorRow {
+  readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-selector" })
+
+  constructor(model: MicSelector, deps: SelectorDeps) {
+    let open = deps.open
+    const list = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-select-list", visible: open })
+    const chevron = new St.Bin({
+      y_align: Clutter.ActorAlign.CENTER,
+      child: makeIcon(open ? "chevronup" : "chevron", "dim", 14),
+    })
+    const iconBin = new St.Bin({
+      child: makeIcon("mic", "dim"),
+      x_align: Clutter.ActorAlign.START,
+      y_align: Clutter.ActorAlign.CENTER,
+    })
+    iconBin.set_width(SELECT_ICON_GUTTER)
+    const value = label("sid-mixer-select-value", model.current)
+    value.set({ x_expand: true, y_align: Clutter.ActorAlign.CENTER })
+    const caption = label("sid-mixer-select-label", `${model.title} ·`)
+    caption.set({ y_align: Clutter.ActorAlign.CENTER })
+    const row = new St.BoxLayout({ style_class: "sid-mixer-select-row", x_expand: true })
+    row.add_child(iconBin)
+    row.add_child(caption)
+    row.add_child(value)
+    row.add_child(chevron)
+    const button = handCursor(
+      new St.Button({
+        style_class: "sid-mixer-select",
+        child: row,
+        can_focus: true,
+        reactive: true,
+        track_hover: true,
+        x_expand: true,
+        accessible_name: `${model.title}: ${model.current}`,
+      })
+    )
+    button.connect("clicked", () => {
+      open = !open
+      list.visible = open
+      chevron.set_child(makeIcon(open ? "chevronup" : "chevron", "dim", 14))
+      deps.onToggle(open)
+    })
+
+    let group = ""
+    for (const option of model.options) {
+      if (option.group !== group) {
+        group = option.group
+        list.add_child(label("sid-mixer-select-group", group))
+      }
+      list.add_child(
+        optionButton(option, () => {
+          open = false
+          list.visible = false
+          deps.onToggle(false)
+          deps.pick(option.id)
+        })
+      )
+    }
+    this.actor.add_child(button)
+    this.actor.add_child(list)
   }
 }
 
@@ -293,6 +406,7 @@ export class Popover {
   private launchHint = false
   private signature = ""
   private rows = new Map<string, PopoverRow>()
+  private selectorOpen = false
   private rowActors: Clutter.Actor[] = []
   private stats = ""
   private retryId = 0
@@ -344,6 +458,7 @@ export class Popover {
       this.stopRetry()
       this.setLevels({})
       this.launchHint = false
+      this.selectorOpen = false
       this.signature = ""
     }
   }
@@ -397,6 +512,7 @@ export class Popover {
       model.mode,
       model.sections.map((s) => [
         s.label,
+        s.selector && [s.selector.current, s.selector.options.map((o) => [o.id, o.label, o.checked, o.disabled])],
         s.rows.map((r) => [r.key, r.targetId, r.icon, r.toggles.map((t) => t.busId), r.caption !== null]),
       ]),
     ])
@@ -422,6 +538,16 @@ export class Popover {
     for (const section of model.sections) {
       if (section.label) {
         this.body.add_child(label("sid-mixer-section", section.label))
+      }
+      if (section.selector) {
+        const selector = new MicSelectorRow(section.selector, {
+          open: this.selectorOpen,
+          onToggle: (open) => {
+            this.selectorOpen = open
+          },
+          pick: (id) => this.deps.client.setDefaultMic(id),
+        })
+        this.body.add_child(selector.actor)
       }
       for (const rowModel of section.rows) {
         const row = new PopoverRow(rowModel, deps)
