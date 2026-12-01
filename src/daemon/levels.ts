@@ -30,6 +30,7 @@ export class LevelMeter {
   private peaks: Levels = {}
   private targets: LevelTarget[] = []
   private timer = 0
+  private lastJson = ""
 
   constructor(private readonly emit: (json: string) => void) {}
 
@@ -44,6 +45,8 @@ export class LevelMeter {
       const watch = Gio.bus_watch_name(Gio.BusType.SESSION, sender, Gio.BusNameWatcherFlags.NONE, null, (() =>
         this.drop(sender)) as never)
       this.subscribers.set(sender, watch)
+      // A new listener gets the current levels even when nothing moves.
+      this.lastJson = ""
       if (this.subscribers.size === 1) {
         this.start()
       }
@@ -91,7 +94,11 @@ export class LevelMeter {
     }
     this.sync(this.gst)
     this.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, EMIT_MS, () => {
-      this.emit(JSON.stringify(this.snapshot()))
+      const json = JSON.stringify(this.snapshot())
+      if (json !== this.lastJson) {
+        this.lastJson = json
+        this.emit(json)
+      }
       return GLib.SOURCE_CONTINUE
     })
   }
@@ -105,6 +112,7 @@ export class LevelMeter {
       this.close(id)
     }
     this.peaks = {}
+    this.lastJson = ""
   }
 
   private snapshot(): Levels {
