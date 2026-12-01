@@ -53,7 +53,7 @@ const targetsOf = (out: Port, ins: Port[]): Port[] => {
   return out.channel === "FL" || out.channel === "FR" ? named("MONO") : []
 }
 
-const mapPorts = (outs: Port[], ins: Port[]): Pair[] =>
+export const mapPorts = (outs: Port[], ins: Port[]): Pair[] =>
   outs.flatMap((out, index) => {
     const targets = targetsOf(out, ins)
     const byIndex = ins[index]
