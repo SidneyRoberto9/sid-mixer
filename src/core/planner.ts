@@ -33,6 +33,10 @@ export const busDevice = (graph: Graph, bus: Bus): Node | undefined => {
 export const isBusConnected = (graph: Graph, bus: Bus): boolean =>
   bus.kind === "virtual" || busDevice(graph, bus) !== undefined
 
+// The recording streams of an app (what a microphone feeds), found by the same `app:` id the playback strips use.
+export const captureStreams = (graph: Graph, sourceId: string): Node[] =>
+  [...graph.nodes.values()].filter((node) => node.mediaClass === "Stream/Input/Audio" && appSourceId(node) === sourceId)
+
 const sourceNodes = (graph: Graph, sourceId: string): Node[] => {
   if (sourceId.startsWith(APP_PREFIX)) {
     return [...graph.nodes.values()].filter((node) => node.kind === "app-stream" && appSourceId(node) === sourceId)
@@ -53,7 +57,7 @@ const targetsOf = (out: Port, ins: Port[]): Port[] => {
   return out.channel === "FL" || out.channel === "FR" ? named("MONO") : []
 }
 
-export const mapPorts = (outs: Port[], ins: Port[]): Pair[] =>
+const mapPorts = (outs: Port[], ins: Port[]): Pair[] =>
   outs.flatMap((out, index) => {
     const targets = targetsOf(out, ins)
     const byIndex = ins[index]
@@ -62,6 +66,11 @@ export const mapPorts = (outs: Port[], ins: Port[]): Pair[] =>
   })
 
 const key = ([out, inn]: Pair): string => `${out}:${inn}`
+
+const hasLink = (graph: Graph, node: Node, ignoring: Set<number>): boolean => {
+  const outs = new Set(node.ports.out.map((port) => port.id))
+  return graph.links.some((link) => outs.has(link.outPort) && !ignoring.has(link.id))
+}
 
 export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
   const sinks = new Map<number, string>()
@@ -107,7 +116,18 @@ export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
       return inNode === system?.id && from !== undefined && isRouted(from)
     })
     .map((link) => link.id)
-  return { add, remove }
+
+  // An app with no route lives on Som do sistema. Nothing relinks it by itself once its last route is
+  // switched off (WirePlumber only links new streams), so put back any stream left without a link.
+  // Only while sid-mixer is GNOME's default: otherwise WirePlumber put the stream on the real sink.
+  const gone = new Set(remove)
+  const relink =
+    system === undefined || graph.defaults.sink !== SYSTEM_NODE
+      ? []
+      : [...graph.nodes.values()]
+          .filter((node) => node.kind === "app-stream" && !isRouted(node) && !hasLink(graph, node, gone))
+          .flatMap((node) => mapPorts(node.ports.out, system.ports.in))
+  return { add: [...add, ...relink], remove }
 }
 
 const isLinked = (graph: Graph, from: Node, to: Node): boolean => {

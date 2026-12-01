@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { defaultConfig } from "../../src/core/config.js"
-import { planLinks, planReconcile, suggestDelays } from "../../src/core/planner.js"
+import { captureStreams, planLinks, planReconcile, suggestDelays } from "../../src/core/planner.js"
 import { parseGraph } from "../../src/core/pwgraph.js"
 import type { Bus, Config } from "../../src/core/types.js"
 
@@ -15,7 +15,14 @@ const SNOWBALL = "alsa_input.usb-MICE_MICROPHONE_USB_MICROPHONE_201308-00.mono-f
 const INTERNAL_MIC = "alsa_input.pci-0000_04_00.6.analog-stereo"
 const CHROME = "app:Google Chrome"
 
-type Fake = { id: number; name: string; mediaClass: string; in?: string[]; out?: string[] }
+type Fake = {
+  id: number
+  name: string
+  mediaClass: string
+  in?: string[]
+  out?: string[]
+  props?: Record<string, string>
+}
 
 const portId = (nodeId: number, direction: "in" | "out", index: number): number =>
   nodeId * 10 + (direction === "in" ? 0 : 5) + index
@@ -30,7 +37,11 @@ const fakePort = (nodeId: number, direction: "in" | "out", index: number, channe
 })
 
 const fakeNode = (n: Fake): object[] => [
-  { id: n.id, type: "PipeWire:Interface:Node", info: { props: { "node.name": n.name, "media.class": n.mediaClass } } },
+  {
+    id: n.id,
+    type: "PipeWire:Interface:Node",
+    info: { props: { "node.name": n.name, "media.class": n.mediaClass, ...n.props } },
+  },
   ...(n.in ?? []).map((channel, i) => fakePort(n.id, "in", i, channel)),
   ...(n.out ?? []).map((channel, i) => fakePort(n.id, "out", i, channel)),
 ]
@@ -155,6 +166,76 @@ test("planLinks leaves an app with no routes on the system sink", () => {
   const graph = graphWith(SID_NODES, BUSY_LINKS)
   const plan = planLinks(graph, cfgWith({}))
   assert.ok(!plan.remove.includes(900))
+})
+
+// Chrome (node 85, ports 82 FL / 84 FR) in the real dump is linked to the EDIFIER and sid-mixer is not the default.
+// These graphs drop those two links and make sid-mixer.system GNOME's default sink, as when the app runs through it.
+const CHROME_LINKS = [83, 86]
+const asSidDefault = (o: object): object => {
+  const meta = o as { type: string; props?: Record<string, unknown>; metadata?: { key: string }[] }
+  if (meta.type !== "PipeWire:Interface:Metadata" || meta.props?.["metadata.name"] !== "default") {
+    return o
+  }
+  const metadata = (meta.metadata ?? []).map((e) =>
+    e.key === "default.audio.sink" ? { ...e, value: { name: "sid-mixer.system" } } : e
+  )
+  return { ...meta, metadata }
+}
+const sidDefaultGraph = (links: object[] = [], defaultIsSid = true) =>
+  parseGraph([
+    ...dump
+      .filter((o) => !CHROME_LINKS.includes((o as { id: number }).id))
+      .map((o) => (defaultIsSid ? asSidDefault(o) : o)),
+    ...SID_NODES.flatMap(fakeNode),
+    ...links,
+  ])
+const CHROME_TO_SYSTEM: Pair[] = [
+  [82, portId(200, "in", 0)],
+  [84, portId(200, "in", 1)],
+]
+
+test("planLinks puts an app back on the system sink when its last route goes off", () => {
+  const stale = [fakeLink(901, 82, portId(210, "in", 0)), fakeLink(902, 84, portId(210, "in", 1))]
+  const plan = planLinks(sidDefaultGraph(stale), cfgWith({ [CHROME]: { A1: false } }))
+  assert.deepEqual([...plan.remove].sort(), [901, 902])
+  assert.deepEqual(sorted(plan.add), CHROME_TO_SYSTEM)
+})
+
+test("planLinks links an unrouted app that is not linked anywhere to the system sink", () => {
+  const plan = planLinks(sidDefaultGraph(), cfgWith({}))
+  assert.deepEqual(sorted(plan.add), CHROME_TO_SYSTEM)
+  assert.deepEqual(plan.remove, [])
+})
+
+test("planLinks does not put an app on the system sink while it is routed or already linked somewhere", () => {
+  const routed = planLinks(sidDefaultGraph(), cfgWith({ [CHROME]: { A1: true } }))
+  assert.deepEqual(sorted(routed.add), [
+    [82, portId(210, "in", 0)],
+    [84, portId(210, "in", 1)],
+  ])
+  const onSystem = [fakeLink(900, 82, portId(200, "in", 0)), fakeLink(903, 84, portId(200, "in", 1))]
+  assert.deepEqual(planLinks(sidDefaultGraph(onSystem), cfgWith({})).add, [])
+  assert.deepEqual(planLinks(parseGraph(dump), cfgWith({})).add, [])
+})
+
+test("planLinks leaves an unlinked app alone while sid-mixer is not GNOME's default output", () => {
+  assert.deepEqual(planLinks(sidDefaultGraph([], false), cfgWith({})).add, [])
+})
+
+test("captureStreams finds the recording streams of an app and not its playback streams", () => {
+  const nodes: Fake[] = [
+    { id: 500, name: "discord.capture", mediaClass: "Stream/Input/Audio", in: ["MONO"] },
+    { id: 501, name: "discord.capture2", mediaClass: "Stream/Input/Audio", in: ["MONO"] },
+    { id: 502, name: "discord.playback", mediaClass: "Stream/Output/Audio", out: STEREO },
+    { id: 503, name: "obs.capture", mediaClass: "Stream/Input/Audio", in: ["MONO"] },
+  ]
+  const named = nodes.map((n) => ({ ...n, props: { "application.name": n.name.split(".")[0] ?? "" } }))
+  const graph = parseGraph([...named.flatMap(fakeNode)])
+  assert.deepEqual(
+    captureStreams(graph, "app:discord").map((node) => node.id),
+    [500, 501]
+  )
+  assert.deepEqual(captureStreams(graph, "app:nobody"), [])
 })
 
 test("planReconcile lists every bus whose loopback does not exist yet", () => {
