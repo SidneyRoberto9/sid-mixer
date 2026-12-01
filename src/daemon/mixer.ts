@@ -21,7 +21,9 @@ import {
   adoptSystemOutput,
   appSourceId,
   beepTargets,
+  busDevice,
   busNodeName,
+  busOutNodeName,
   type ControlField,
   captureStreams,
   isBusConnected,
@@ -526,21 +528,31 @@ export class Mixer {
       if (create.has(bus.id) || (this.loops.has(bus.id) && isBusConnected(graph, bus))) {
         this.loops.ensure(spec)
       } else if (this.loops.changed(spec)) {
-        this.loops.stop(bus.id)
+        void this.loops.stop(bus.id)
       }
     }
     for (const key of this.loops.keys()) {
       if (key !== SYSTEM_KEY && !cfg.buses.some((bus) => bus.id === key)) {
-        this.loops.stop(key)
+        void this.loops.stop(key)
       }
     }
 
+    const restart = new Set(plan.restartBuses)
+    for (const bus of cfg.buses) {
+      if (
+        !restart.has(bus.id) &&
+        busDevice(graph, bus) !== undefined &&
+        nodeByName(graph, busOutNodeName(bus.id)) !== undefined
+      ) {
+        this.loops.linked(bus.id)
+      }
+    }
     if (this.settling()) {
       this.recheckIn(SETTLE_MS)
     } else {
       await this.destroy(plan.destroyNodes)
-      for (const id of plan.restartBuses) {
-        this.loops.restart(id)
+      for (const id of restart) {
+        this.loops.relink(id)
       }
     }
 

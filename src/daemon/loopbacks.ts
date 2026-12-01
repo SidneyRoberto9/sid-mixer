@@ -60,6 +60,8 @@ type Entry = {
   proc: Gio.Subprocess | null
   startedAt: number
   failures: number
+  // Planner restarts in a row that did not get the output linked to its device.
+  relinks: number
   timer: number
   restarting: boolean
   // The label the running process was started with, and the timer that will restart it for a newer one.
@@ -68,11 +70,14 @@ type Entry = {
 }
 
 const nowMs = (): number => Math.floor(GLib.get_monotonic_time() / 1000)
+const backoffMs = (attempt: number): number => Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (attempt - 1))
 
 // Keeps one pw-loopback child per bus (plus the system one) alive: restarts crashed ones with
 // backoff, restarts changed ones, kills them all on shutdown.
 export class Loopbacks {
   private entries = new Map<string, Entry>()
+  // Stopped processes that have not exited yet: a new one under the same key waits, so names never overlap.
+  private dying = new Map<string, Promise<void>>()
   // Set by the final stopAll() on shutdown: nothing may start (or restart) a loopback after that.
   private halted = false
 
@@ -110,6 +115,7 @@ export class Loopbacks {
         proc: null,
         startedAt: 0,
         failures: 0,
+        relinks: 0,
         timer: 0,
         restarting: false,
         startedLabel: spec.label,
@@ -143,50 +149,75 @@ export class Loopbacks {
     }
   }
 
-  stop(key: string): void {
+  // The planner asks for a restart while the output is not linked to its device. WirePlumber can link it late or
+  // never: the first restart is at once, each further one in a row waits longer, until linked() says it came up.
+  relink(key: string): void {
+    const entry = this.entries.get(key)
+    if (entry === undefined || this.halted || entry.restarting || entry.timer !== 0) {
+      return
+    }
+    entry.relinks++
+    if (entry.relinks === 1) {
+      this.restart(key)
+      return
+    }
+    entry.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, backoffMs(entry.relinks - 1), () => {
+      entry.timer = 0
+      this.restart(key)
+      return GLib.SOURCE_REMOVE
+    })
+  }
+
+  linked(key: string): void {
+    const entry = this.entries.get(key)
+    if (entry === undefined || entry.relinks === 0) {
+      return
+    }
+    entry.relinks = 0
+    // With the process running, a pending timer can only be a relink that is no longer needed.
+    if (entry.proc !== null) {
+      this.clearTimer(entry)
+    }
+  }
+
+  // Resolves once the process is gone: SIGTERM, then SIGKILL after STOP_GRACE_MS.
+  stop(key: string): Promise<void> {
     const entry = this.entries.get(key)
     if (entry === undefined) {
-      return
+      return Promise.resolve()
     }
     this.entries.delete(key)
     this.clearTimer(entry)
     this.clearRelabel(entry)
-    entry.proc?.send_signal(SIGTERM)
+    const proc = entry.proc
+    if (proc === null) {
+      return Promise.resolve()
+    }
+    proc.send_signal(SIGTERM)
+    let killer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STOP_GRACE_MS, () => {
+      killer = 0
+      proc.force_exit()
+      return GLib.SOURCE_REMOVE
+    })
+    const exit = new Promise<void>((resolve) => {
+      proc.wait_async(null, () => {
+        if (killer !== 0) {
+          GLib.source_remove(killer)
+        }
+        if (this.dying.get(key) === exit) {
+          this.dying.delete(key)
+        }
+        resolve()
+      })
+    })
+    this.dying.set(key, exit)
+    return exit
   }
 
   // `final`: the daemon is shutting down, so no loopback may be started again afterwards.
-  stopAll(final = false): Promise<void> {
+  async stopAll(final = false): Promise<void> {
     this.halted = final || this.halted
-    const procs = [...this.entries.values()].map((entry) => entry.proc)
-    for (const key of this.keys()) {
-      this.stop(key)
-    }
-    return new Promise((resolve) => {
-      let pending = procs.length
-      const done = (): void => {
-        pending -= 1
-        if (pending <= 0) {
-          resolve()
-        }
-      }
-      if (pending === 0) {
-        resolve()
-      }
-      for (const proc of procs) {
-        if (proc === null) {
-          done()
-          continue
-        }
-        const killer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STOP_GRACE_MS, () => {
-          proc.force_exit()
-          return GLib.SOURCE_REMOVE
-        })
-        proc.wait_async(null, () => {
-          GLib.source_remove(killer)
-          done()
-        })
-      }
-    })
+    await Promise.all([...this.keys().map((key) => this.stop(key)), ...this.dying.values()])
   }
 
   private armRelabel(entry: Entry): void {
@@ -215,6 +246,15 @@ export class Loopbacks {
   }
 
   private spawn(entry: Entry): void {
+    const dying = this.dying.get(entry.spec.key)
+    if (dying !== undefined) {
+      void dying.then(() => {
+        if (this.entries.get(entry.spec.key) === entry && entry.proc === null) {
+          this.spawn(entry)
+        }
+      })
+      return
+    }
     entry.restarting = false
     if (this.halted || !this.canRun(entry.spec.key)) {
       this.entries.delete(entry.spec.key)
@@ -248,7 +288,7 @@ export class Loopbacks {
       return
     }
     entry.failures = nowMs() - entry.startedAt > STABLE_AFTER_MS ? 1 : entry.failures + 1
-    const wait = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (entry.failures - 1))
+    const wait = backoffMs(entry.failures)
     console.log(`sid-mixerd: ${entry.spec.key} loopback exited, restarting in ${wait} ms`)
     this.respawn(entry, wait)
   }
