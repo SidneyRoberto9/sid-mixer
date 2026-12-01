@@ -1,0 +1,140 @@
+import Gtk from "gi://Gtk?version=4.0"
+import type { StateBus } from "../../core/types.js"
+import { icon, setIcon } from "../icons.js"
+import { busDetail, busIcon } from "../util.js"
+import { Fader } from "./fader.js"
+import { IconButton } from "./iconButton.js"
+import { InlineError } from "./inlineError.js"
+import type { TooltipService } from "./tooltip.js"
+import { clipped, hbox, setClass, vbox, wrapped } from "./ui.js"
+
+export type BusRowHandlers = {
+  setVolume: (targetId: string, db: number | null) => void
+  setMute: (targetId: string, muted: boolean) => void
+  openMenu: (anchor: Gtk.Widget, bus: StateBus) => void
+  tooltip: TooltipService
+}
+
+// PopoverRow from Doop as used in the window sidebar: icon, name + detail, menu, horizontal fader with meter.
+export class BusRow {
+  readonly root = vbox(["sid-bus-row"], 8)
+  // Reorder drag handle: the icon and the two text lines.
+  readonly handle = hbox(["bus-grab"], 12)
+  private bus: StateBus
+  private readonly glyph = icon("headphones")
+  private readonly title = clipped("", ["bus-name"])
+  private readonly detail = wrapped("", ["bus-detail"], 0, 34)
+  private readonly fader: Fader
+  private readonly mute: IconButton
+  private readonly more: IconButton
+  private readonly notice = vbox([], 0)
+  private warning: InlineError | null = null
+  private failure: InlineError | null = null
+
+  constructor(bus: StateBus, handlers: BusRowHandlers) {
+    this.bus = bus
+    this.fader = new Fader({
+      orientation: "horizontal",
+      label: `Volume de ${bus.label}`,
+      onChange: (db) => handlers.setVolume(this.bus.id, db),
+    })
+    this.mute = new IconButton("mute", "Reativar o som", () => handlers.setMute(this.bus.id, false))
+    this.mute.setTone("mute")
+    this.more = new IconButton("more", "Mais opções", () => handlers.openMenu(this.more.root, this.bus))
+
+    const text = vbox(["bus-text"], 0)
+    text.set_hexpand(true)
+    text.append(this.title)
+    text.append(this.detail)
+    this.glyph.set_halign(Gtk.Align.START)
+    this.glyph.set_valign(Gtk.Align.CENTER)
+    const glyphCell = new Gtk.Box({ valign: Gtk.Align.CENTER })
+    glyphCell.set_size_request(20, -1)
+    glyphCell.append(this.glyph)
+    text.set_valign(Gtk.Align.CENTER)
+    this.handle.append(glyphCell)
+    this.handle.append(text)
+    this.handle.set_hexpand(true)
+    const actions = hbox(["bus-actions"], 0)
+    actions.append(this.mute.root)
+    actions.append(this.more.root)
+    const top = hbox(["bus-top"], 12)
+    top.append(this.handle)
+    top.append(actions)
+    const body = hbox(["bus-body"], 0)
+    body.set_margin_start(32)
+    this.fader.root.set_hexpand(true)
+    body.append(this.fader.root)
+    this.notice.set_margin_start(32)
+    this.notice.set_visible(false)
+
+    this.root.append(top)
+    this.root.append(body)
+    this.root.append(this.notice)
+    handlers.tooltip.attach(
+      this.title,
+      () => `${this.bus.label} · ${this.bus.device?.pwName ?? `sid-mixer.${this.bus.id}`}`
+    )
+    handlers.tooltip.attach(this.detail, () => busDetail(this.bus))
+  }
+
+  update(bus: StateBus): void {
+    this.bus = bus
+    setIcon(this.glyph, busIcon(bus))
+    this.title.set_label(bus.label)
+    this.detail.set_label(busDetail(bus))
+    this.fader.setDb(bus.volumeDb)
+    this.fader.setDisabled(!bus.connected)
+    this.mute.root.set_visible(bus.muted)
+    setClass(this.root, "muted", bus.muted)
+    setClass(this.root, "disconnected", !bus.connected)
+    this.syncWarning()
+  }
+
+  setLevels(levels: [number, number] | undefined): void {
+    if (levels) {
+      this.fader.setLevels(levels[0], levels[1])
+    } else {
+      this.fader.meter.reset()
+    }
+  }
+
+  get menuAnchor(): Gtk.Widget {
+    return this.more.root
+  }
+
+  showError(message: string | null): void {
+    if (this.failure) {
+      this.notice.remove(this.failure.root)
+      this.failure = null
+    }
+    if (message) {
+      this.failure = new InlineError(message, "error", 34)
+      this.notice.append(this.failure.root)
+    }
+    this.notice.set_visible(this.failure !== null || this.warning !== null)
+  }
+
+  private syncWarning(): void {
+    const warning = this.bus.warning
+    if (!warning) {
+      if (this.warning) {
+        this.notice.remove(this.warning.root)
+        this.warning = null
+      }
+      this.notice.set_visible(this.failure !== null)
+
+      return
+    }
+
+    const device = this.bus.device?.name ?? "fone"
+    const text = `O ${warning.byApp} está usando o mic do ${device}, então ele caiu para o modo chamada e o som piorou.`
+    if (!this.warning) {
+      this.warning = new InlineError(text, "warn", 34)
+      this.notice.append(this.warning.root)
+    } else {
+      this.warning.setText(text)
+    }
+    this.notice.set_visible(true)
+  }
+}
