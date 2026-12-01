@@ -18,6 +18,22 @@ export type StripHandlers = {
   tooltip: TooltipService
 }
 
+// The name block is two lines tall whatever the name (32 px: two lines of JetBrains Mono at 13 px): a 1-line name leaves
+// the second line empty, so the detail, fader, dB and routes line up across strips. The scrolled window never has anything to
+// scroll (EXTERNAL, not NEVER: NEVER makes it follow its child); it only pins the height, which a plain label cannot do (GTK sizes it to the lines it has).
+const NAME_BLOCK = 32
+
+const fixedHeight = (child: Gtk.Widget, height: number): Gtk.ScrolledWindow =>
+  new Gtk.ScrolledWindow({
+    child,
+    hscrollbar_policy: Gtk.PolicyType.NEVER,
+    vscrollbar_policy: Gtk.PolicyType.EXTERNAL,
+    min_content_height: height,
+    max_content_height: height,
+    propagate_natural_height: false,
+    focusable: false,
+  })
+
 export type StripContext = {
   buses: StateBus[]
   selected: boolean
@@ -28,7 +44,7 @@ export type StripContext = {
 export class StripWidget {
   readonly root = vbox(["sid-strip"], 12)
   // The part that starts a reorder drag: icon, tag, name and detail. Fader and routes never do.
-  readonly handle = vbox(["strip-grab"], 10)
+  readonly handle = vbox(["strip-grab"], 12)
   // The ··· button: where this strip's menu opens from.
   get menuAnchor(): Gtk.Widget {
     return this.more.root
@@ -36,7 +52,14 @@ export class StripWidget {
 
   private source: StateSource
   private readonly glyph = icon("mic")
-  private readonly tag = new Gtk.Label({ css_classes: ["strip-tag"] })
+  private readonly tag = new Gtk.Label({ css_classes: ["strip-tag"], valign: Gtk.Align.CENTER })
+  // Takes the tag's place on the main microphone: 112 px of content hold the icon and one pill, not two.
+  private readonly badge = new Gtk.Label({
+    label: "principal",
+    css_classes: ["sid-badge"],
+    valign: Gtk.Align.CENTER,
+    visible: false,
+  })
   private readonly name = wrapped("", ["strip-name"], 2, 1)
   private readonly detail = clipped("", ["strip-detail"])
   private readonly off = clipped("desconectado", ["strip-off"])
@@ -67,11 +90,13 @@ export class StripWidget {
     this.more = new IconButton("more", "Mais opções", () => handlers.openMenu(this.more.root, this.source))
 
     const header = hbox(["strip-header"])
+    this.glyph.set_valign(Gtk.Align.CENTER)
     header.append(this.glyph)
     header.append(spacer())
     header.append(this.tag)
-    const text = vbox(["strip-text"], 3)
-    text.append(this.name)
+    header.append(this.badge)
+    const text = vbox(["strip-text"], 4)
+    text.append(fixedHeight(this.name, NAME_BLOCK))
     text.append(this.detail)
     text.append(this.off)
     this.handle.append(header)
@@ -109,6 +134,8 @@ export class StripWidget {
     this.buses = context.buses
     setIcon(this.glyph, sourceIcon(source))
     this.tag.set_label(sourceTag(source))
+    this.tag.set_visible(!source.isDefaultMic)
+    this.badge.set_visible(source.isDefaultMic)
     this.name.set_label(source.name)
     this.detail.set_label(source.detail)
     this.detail.set_visible(source.connected)

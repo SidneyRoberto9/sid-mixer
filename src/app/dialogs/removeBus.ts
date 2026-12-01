@@ -21,7 +21,7 @@ const consequence = (bus: StateBus, routed: StateSource[]): string => {
     return `O ${first.name} deixa de receber o microfone por este barramento.`
   }
   if (bus.isDefaultMic) {
-    return "O GNOME deixa de ter este barramento como microfone padrão."
+    return "O GNOME deixa de ter este barramento como microfone principal."
   }
   if (bus.kind === "hardware") {
     return `${bus.device?.name ?? "A saída"} deixa de tocar o que passa por este barramento.`

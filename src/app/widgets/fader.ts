@@ -6,6 +6,10 @@ import { accessibleRange, setClass, withCursor } from "./ui.js"
 
 const VERTICAL_TRACK = 280
 const SEND_INTERVAL_MS = 40
+// The thumb's size along the track: it travels from half a thumb in to half a thumb short of the end, so the whole
+// thumb stays inside the meter's extent at +6 dB and at -∞ (the track and the meter share top and bottom).
+const THUMB = 12
+const HALF_THUMB = THUMB / 2
 
 export type FaderOptions = {
   orientation: "vertical" | "horizontal"
@@ -62,7 +66,7 @@ export class Fader {
       this.track.set_size_request(28, VERTICAL_TRACK)
       this.thumb.set_size_request(28, 12)
       this.root.set_column_spacing(10)
-      this.root.set_row_spacing(6)
+      this.root.set_row_spacing(8)
       this.root.attach(this.meter.root, 0, 0, 1, 1)
       this.root.attach(this.track, 1, 0, 1, 1)
       this.root.attach(this.readout, 0, 1, 2, 1)
@@ -151,7 +155,8 @@ export class Fader {
   }
 
   private moveTo(x: number, y: number): void {
-    const raw = this.vertical ? 1 - y / this.length : x / this.length
+    const travel = Math.max(1, this.length - THUMB)
+    const raw = this.vertical ? 1 - (y - HALF_THUMB) / travel : (x - HALF_THUMB) / travel
     this.setPos(clamp(raw, 0, 1))
     if (this.sendTimer === 0) {
       this.sendTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEND_INTERVAL_MS, () => {
@@ -178,20 +183,21 @@ export class Fader {
 
   private layout(): void {
     const len = this.length
-    const filled = this.pos * len
+    // Distance from the start of the track to the thumb's centre: HALF_THUMB .. len - HALF_THUMB.
+    const reach = HALF_THUMB + this.pos * Math.max(1, len - THUMB)
     this.readout.set_label(formatDb(posToDb(this.pos)))
     if (this.vertical) {
       this.bar.set_size_request(4, len)
-      this.fill.set_size_request(4, Math.max(0, Math.round(filled)))
+      this.fill.set_size_request(4, Math.max(0, Math.round(reach)))
       this.track.move(this.bar, 12, 0)
-      this.track.move(this.fill, 12, Math.round(len - filled))
-      this.track.move(this.thumb, 0, Math.round(len - filled - 6))
+      this.track.move(this.fill, 12, Math.round(len - reach))
+      this.track.move(this.thumb, 0, Math.round(len - reach - HALF_THUMB))
     } else {
       this.bar.set_size_request(len, 4)
-      this.fill.set_size_request(Math.max(0, Math.round(filled)), 4)
+      this.fill.set_size_request(Math.max(0, Math.round(reach)), 4)
       this.track.move(this.bar, 0, 8)
       this.track.move(this.fill, 0, 8)
-      this.track.move(this.thumb, Math.round(filled - 6), 2)
+      this.track.move(this.thumb, Math.round(reach - HALF_THUMB), 2)
     }
     const db = posToDb(this.pos)
     accessibleRange(this.track, -60, 6, db === null ? -60 : db, formatDb(db))

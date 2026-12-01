@@ -1,4 +1,5 @@
 import Gtk from "gi://Gtk?version=4.0"
+import Pango from "gi://Pango"
 import type { StateBus } from "../../core/types.js"
 import { SidButton } from "../dialogs/shell.js"
 import { icon, setIcon } from "../icons.js"
@@ -7,7 +8,10 @@ import { Fader } from "./fader.js"
 import { IconButton } from "./iconButton.js"
 import { InlineError } from "./inlineError.js"
 import type { TooltipService } from "./tooltip.js"
-import { clipped, hbox, setClass, vbox, wrapped } from "./ui.js"
+import { hbox, setClass, vbox, wrapped } from "./ui.js"
+
+// Longest bus label shown before it is cut: the "principal" badge sits right after it, so it cannot be hexpand.
+const TITLE_CHARS = 34
 
 // The sidebar is 400 px: past this the "Usar <mic> no <app>" label is cut instead of widening it.
 const MOVE_LABEL_CHARS = 32
@@ -27,7 +31,18 @@ export class BusRow {
   readonly handle = hbox(["bus-grab"], 12)
   private bus: StateBus
   private readonly glyph = icon("headphones")
-  private readonly title = clipped("", ["bus-name"])
+  private readonly title = new Gtk.Label({
+    xalign: 0,
+    ellipsize: Pango.EllipsizeMode.END,
+    max_width_chars: TITLE_CHARS,
+    css_classes: ["bus-name"],
+  })
+  private readonly badge = new Gtk.Label({
+    label: "principal",
+    css_classes: ["sid-badge"],
+    valign: Gtk.Align.CENTER,
+    visible: false,
+  })
   private readonly detail = wrapped("", ["bus-detail"], 0, 34)
   private readonly fader: Fader
   private readonly mute: IconButton
@@ -53,7 +68,10 @@ export class BusRow {
 
     const text = vbox(["bus-text"], 0)
     text.set_hexpand(true)
-    text.append(this.title)
+    const heading = hbox(["bus-heading"], 8)
+    heading.append(this.title)
+    heading.append(this.badge)
+    text.append(heading)
     text.append(this.detail)
     this.glyph.set_halign(Gtk.Align.START)
     this.glyph.set_valign(Gtk.Align.CENTER)
@@ -91,6 +109,7 @@ export class BusRow {
     this.bus = bus
     setIcon(this.glyph, busIcon(bus))
     this.title.set_label(bus.label)
+    this.badge.set_visible(bus.isDefaultMic)
     this.detail.set_label(busDetail(bus))
     this.fader.setDb(bus.volumeDb)
     this.fader.setDisabled(!bus.connected)

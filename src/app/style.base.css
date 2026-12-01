@@ -115,13 +115,21 @@ button.sid-route.loading.on:disabled { background-color: @accent; border-color: 
 }
 .sid-strip:hover { border-color: @line-hover; }
 .sid-strip.selected { border-color: @accent; }
-.strip-header { color: @ink-dim; min-height: 21px; }
+.strip-header { color: @ink-dim; min-height: 22px; }
 .strip-tag { font-size: 12px; color: @ink-dim; border: 1px solid @line; padding: 0 6px; line-height: 1.06; }
-.strip-name { font-size: 13px; line-height: 0.87; min-height: 30px; color: @ink; }
+.sid-badge {
+  font-size: 12px;
+  color: @accent;
+  background-color: @accent-soft;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  padding: 0 6px;
+  line-height: 1.06;
+}
+.strip-name { font-size: 13px; line-height: 0.87; color: @ink; }
 .strip-detail { font-size: 12px; color: @ink-dim; }
 .strip-off { font-size: 12px; color: @danger; }
 .strip-routes { border-top: 1px solid @line; padding-top: 12px; }
-.strip-controls { margin-top: 1px; }
 .strip-routes .sid-inline-error { margin-top: 4px; }
 .strip-note { font-size: 12px; color: @ink-faint; line-height: 1.06; }
 .sid-strip.muted .strip-fader { opacity: 0.4; }
@@ -267,6 +275,7 @@ progressbar.rail-vu.hot progress {
 }
 .menu-title { font-size: 12px; color: @ink-dim; padding: 6px 10px 4px 10px; }
 .select-list .menu-title { font-weight: 700; }
+.menu-group { font-size: 12px; color: @ink-dim; padding: 8px 10px 2px 10px; letter-spacing: 0.24px; }
 .menu-separator { min-height: 1px; background-color: @line; margin: 4px 6px; }
 button.sid-menu-item {
   all: unset;

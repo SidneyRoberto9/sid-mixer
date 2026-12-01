@@ -52,6 +52,8 @@ export type Choice = {
   detail?: string
   icon?: IconName
   disabled?: boolean
+  // Choices in the same group sit together under one caption; a new group starts after a separator.
+  group?: string
 }
 
 // Select from Doop: a button that shows the chosen value; the list opens in the popup layer under it.
@@ -107,14 +109,20 @@ export class SelectField {
   private openList(): void {
     const entries: MenuEntry[] = []
     let divided = false
+    let group: string | undefined
     for (const choice of this.choices) {
+      const newGroup = choice.group !== undefined && choice.group !== group
       entries.push({
         label: choice.label,
         icon: choice.icon,
         detail: choice.detail,
         checked: choice.value === this.current,
         disabled: choice.disabled,
-        separatorBefore: choice.disabled === true && !divided && entries.length > 0,
+        heading: newGroup ? choice.group : undefined,
+        separatorBefore:
+          choice.group === undefined
+            ? choice.disabled === true && !divided && entries.length > 0
+            : newGroup && group !== undefined,
         onSelect: () => {
           this.current = choice.value
           this.valueLabel.set_label(choice.label)
@@ -122,6 +130,7 @@ export class SelectField {
         },
       })
       divided = divided || choice.disabled === true
+      group = choice.group
     }
 
     const list = buildMenu(this.heading, entries, () => this.popups.close())

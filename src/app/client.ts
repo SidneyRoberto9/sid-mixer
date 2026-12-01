@@ -237,8 +237,9 @@ export class MixerClient {
     return this.run("MoveAppInput", "(ss)", [appSourceId, sourcePwName])
   }
 
-  setDefaultMic(busId: string): Promise<void> {
-    return this.run("SetDefaultMic", "(s)", [busId])
+  // A virtual bus id or a physical mic's node.name.
+  setDefaultMic(id: string): Promise<void> {
+    return this.run("SetDefaultMic", "(s)", [id])
   }
 
   setAutostart(on: boolean): Promise<void> {

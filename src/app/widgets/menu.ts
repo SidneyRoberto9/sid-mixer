@@ -1,4 +1,5 @@
 import Gtk from "gi://Gtk?version=4.0"
+import Pango from "gi://Pango"
 import { type IconName, icon } from "../icons.js"
 import { accessibleLabel, clickable, clipped, setClass, vbox } from "./ui.js"
 
@@ -10,6 +11,8 @@ export type MenuEntry = {
   disabled?: boolean
   danger?: boolean
   separatorBefore?: boolean
+  // A small group caption above this entry (the mic list: "microfones", "barramentos virtuais").
+  heading?: string
   onSelect?: () => void
 }
 
@@ -20,6 +23,8 @@ export type PopupOptions = {
 }
 
 const MENU_MAX_WIDTH = 340
+// A long device name is cut with an ellipsis here instead of widening the menu past MENU_MAX_WIDTH.
+const LABEL_CHARS = 30
 
 const firstFocusable = (widget: Gtk.Widget): Gtk.Widget | null => {
   if (widget instanceof Gtk.Button && widget.get_sensitive()) {
@@ -119,6 +124,8 @@ const buildItem = (entry: MenuEntry, close: () => void): Gtk.Button => {
       label: entry.label,
       xalign: 0,
       hexpand: true,
+      ellipsize: Pango.EllipsizeMode.END,
+      max_width_chars: LABEL_CHARS,
       css_classes: ["menu-label"],
     })
   )
@@ -151,6 +158,9 @@ export const buildMenu = (title: string, entries: MenuEntry[], close: () => void
   for (const entry of entries) {
     if (entry.separatorBefore) {
       items.append(new Gtk.Box({ css_classes: ["menu-separator"] }))
+    }
+    if (entry.heading) {
+      items.append(clipped(entry.heading, ["menu-group"]))
     }
     items.append(buildItem(entry, close))
   }

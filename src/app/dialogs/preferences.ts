@@ -5,6 +5,8 @@ import { clearChildren, clipped, hbox, tracked, vbox } from "../widgets/ui.js"
 import { type Choice, SelectField, ToggleRow } from "./fields.js"
 import { type DialogHost, DialogShell, SidButton } from "./shell.js"
 
+const MIC_HINT = "É o microfone principal: Discord, Meet e outros apps ouvem este por padrão"
+
 const sectionLabel = (text: string) => tracked(clipped(text, ["dialog-section"]))
 
 // 2.7 · Preferências: GNOME integration (default output, default mic, autostart) and the hidden strips. Toggles take
@@ -15,11 +17,7 @@ export const openPreferences = (host: DialogHost): void => {
     "sid-mixer é a saída padrão",
     "Todo som que não tem rota própria entra pela faixa Som do sistema"
   )
-  const mic = new SelectField(
-    "Microfone padrão do GNOME",
-    host.popups,
-    "Discord, Meet e outros apps ouvem este barramento"
-  )
+  const mic = new SelectField("Microfone padrão do GNOME", host.popups, MIC_HINT)
   const autostart = new ToggleRow("Iniciar com a sessão", "Barramentos e rotas sobem no login, sem abrir o mixer")
   const failure = new InlineError("")
   failure.root.set_visible(false)
@@ -62,14 +60,41 @@ export const openPreferences = (host: DialogHost): void => {
         ? "Todo som que não tem rota própria entra pela faixa Som do sistema"
         : "Crie um barramento físico antes: sem ele o som não sairia em lugar nenhum"
     )
-    const virtuals = state.buses.filter((bus) => bus.kind === "virtual")
-    if (virtuals.length === 0) {
+    // Physical mics first, then virtual buses; an unplugged mic stays in the list, dimmed, with the reason.
+    const choices: Choice[] = [
+      ...state.sources
+        .filter((source) => source.kind === "mic")
+        .map(
+          (source): Choice => ({
+            value: source.id,
+            label: source.name,
+            icon: "mic",
+            detail: source.connected ? undefined : "desconectado",
+            disabled: !source.connected,
+            group: "microfones",
+          })
+        ),
+      ...state.buses
+        .filter((bus) => bus.kind === "virtual")
+        .map(
+          (bus): Choice => ({
+            value: bus.id,
+            label: bus.label,
+            icon: "virtual",
+            detail: "virtual",
+            group: "barramentos virtuais",
+          })
+        ),
+    ]
+    if (choices.length === 0) {
       mic.setChoices([], "", "")
-      mic.set("disabled", "Crie um barramento virtual para usar como microfone", "Nenhum barramento virtual")
+      mic.set("disabled", "Conecte um microfone ou crie um barramento virtual", "Nenhum microfone disponível")
     } else {
-      const choices: Choice[] = virtuals.map((bus) => ({ value: bus.id, label: bus.label, icon: "virtual" }))
-      mic.setChoices(choices, "microfone padrão", state.defaultMicBus ?? "", state.defaultMicBus ? undefined : "Nenhum")
-      mic.set("rest", "Discord, Meet e outros apps ouvem este barramento")
+      const chosen = choices.find((choice) => choice.value === state.defaultMic)
+      const shown =
+        chosen === undefined ? "Nenhum" : `${chosen.label} · ${chosen.group === "microfones" ? "microfone" : "virtual"}`
+      mic.setChoices(choices, "Microfone padrão do GNOME", state.defaultMic ?? "", shown)
+      mic.set("rest", MIC_HINT)
     }
 
     autostart.set(state.autostart, false)
@@ -98,8 +123,8 @@ export const openPreferences = (host: DialogHost): void => {
       output.set(!on, false)
     })
   }
-  mic.onChange = (busId) => {
-    host.client.setDefaultMic(busId).catch((error: unknown) => fail(errorMessage(error), false))
+  mic.onChange = (id) => {
+    host.client.setDefaultMic(id).catch((error: unknown) => fail(errorMessage(error), false))
   }
   autostart.onToggle = (on) => setAutostart(on)
   dialog.refresh = render

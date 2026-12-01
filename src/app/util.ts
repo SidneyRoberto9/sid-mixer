@@ -1,5 +1,7 @@
 import type { StateBus, StateSource } from "../core/types.js"
 
+export { formatDb } from "../core/format.js"
+
 // Fader position (0..1) <-> dB. Breakpoints copied from the Doop Fader component (-inf, -24, -12, -6, 0, +6 dB).
 const POS_STOPS: [number, number][] = [
   [0, -60],
@@ -61,16 +63,6 @@ export const levelToFraction = (dbfs: number): number => {
   return 1
 }
 
-export const formatDb = (db: number | null): string => {
-  if (db === null || db === -Infinity) {
-    return "-∞ dB"
-  }
-
-  const rounded = Math.round(db * 10) / 10
-
-  return `${rounded === 0 ? "0.0" : rounded.toFixed(1)} dB`
-}
-
 export const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 export const sourceTag = (source: StateSource): string => {
@@ -99,7 +91,7 @@ export const busDetail = (bus: StateBus): string => {
   const parts: string[] = []
   if (bus.kind === "virtual") {
     parts.push("virtual")
-    parts.push(bus.isDefaultMic ? "microfone padrão do GNOME" : plural(bus.sourcesCount, "fonte", "fontes"))
+    parts.push(plural(bus.sourcesCount, "fonte", "fontes"))
 
     return parts.join(" · ")
   }

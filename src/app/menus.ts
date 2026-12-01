@@ -10,6 +10,15 @@ export type MenuActions = {
   remove: (busId: string) => void
 }
 
+const micItem = (isMain: boolean, connected: boolean, pick: () => void): MenuEntry => ({
+  label: isMain ? "Microfone principal" : "Usar como microfone principal",
+  icon: "mic",
+  checked: isMain,
+  disabled: !connected,
+  detail: connected ? undefined : "desconectado",
+  onSelect: isMain ? undefined : pick,
+})
+
 const free = (count: number): string => (count === 0 ? "nenhuma livre" : `${count} ${count === 1 ? "livre" : "livres"}`)
 
 // 2.4 · ··· menu of a source (device, app, system strip). A disabled item says why on the right.
@@ -35,6 +44,15 @@ export const sourceMenu = (source: StateSource, freeInputs: number | null, actio
       checked: source.pinned,
       onSelect: () => void actions.client.setPinned(source.id, !source.pinned).catch(() => {}),
     },
+    ...(source.kind === "mic"
+      ? [
+          micItem(
+            source.isDefaultMic,
+            source.connected,
+            () => void actions.client.setDefaultMic(source.id).catch(() => {})
+          ),
+        ]
+      : []),
     swap,
   ]
   if (source.kind === "app") {
@@ -92,6 +110,9 @@ export const busMenu = (
       detail: hardware ? `${bus.delayMs} ms` : "só barramento físico",
       onSelect: () => actions.delay(bus.id),
     },
+    ...(hardware
+      ? []
+      : [micItem(bus.isDefaultMic, true, () => void actions.client.setDefaultMic(bus.id).catch(() => {}))]),
     {
       label: "Remover barramento…",
       icon: "trash",
