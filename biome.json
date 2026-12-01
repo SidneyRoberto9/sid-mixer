@@ -57,6 +57,6 @@
   ],
   "files": {
     "ignoreUnknown": false,
-    "includes": ["**", "!node_modules", "!dist", "!release", "!tests/fixtures", "!src/**/*.base.css"]
+    "includes": ["**", "!node_modules", "!.claude", "!dist", "!release", "!tests/fixtures", "!src/**/*.base.css"]
   }
 }
