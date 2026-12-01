@@ -36,7 +36,7 @@ const bus = (id: string, over: Partial<Bus> = {}): Bus => ({
   alias: "",
   devicePwName: id.startsWith("A") ? `dev.${id}` : null,
   delayMs: 0,
-  volumeDb: 0,
+  volume: 100,
   muted: false,
   pinned: true,
   ...over,
@@ -68,7 +68,7 @@ test("loadConfig round-trips a valid config and drops unknown keys", () => {
   const cfg = cfgWith([bus("A1", { alias: "Fone", delayMs: 220 }), bus("B1", { alias: "Chamada" })], {
     firstRunDone: true,
     routes: { system: { A1: true, B1: false } },
-    sources: { system: { name: "Tudo", pinned: true, volumeDb: -3.5 } },
+    sources: { system: { name: "Tudo", pinned: true, volume: 87 } },
     order: { inputs: ["system"], apps: ["app:Chrome"], buses: ["A1", "B1"] },
   })
   assert.deepEqual(loadConfig(JSON.stringify(cfg)), cfg)
@@ -358,8 +358,8 @@ test("reducers return new configs and leave a deeply frozen input untouched", ()
     setSourceFlag(cfg, "x", "hidden", true),
     setPref(cfg, "autostart", false),
     changeDevice(cfg, "A1", "dev.other"),
-    setVolume(cfg, "A1", -3),
-    setVolume(cfg, "x", -3),
+    setVolume(cfg, "A1", 60),
+    setVolume(cfg, "x", 60),
     setMute(cfg, "A1", true),
     setMute(cfg, "x", true),
     setBusPinned(cfg, "A1", false),
@@ -370,25 +370,40 @@ test("reducers return new configs and leave a deeply frozen input untouched", ()
   }
 })
 
-test("setVolume stores the dB on a bus and on a source", () => {
+test("loadConfig migrates old dB values, including silence, and prefers a saved percent", () => {
+  const cfg = loadConfig(
+    JSON.stringify({
+      buses: [
+        { id: "A1", devicePwName: "sink", volumeDb: -12.5 },
+        { id: "B1", volumeDb: null },
+        { id: "B2", volume: 150, volumeDb: -6 },
+        { id: "B3" },
+      ],
+      sources: { system: { volumeDb: 0 }, mic: { volumeDb: null }, app: { volumeDb: 6 }, unset: {} },
+    })
+  )
+  assert.deepEqual(
+    cfg.buses.map((bus) => bus.volume),
+    [62, 0, 150, 100]
+  )
+  assert.deepEqual(cfg.sources, { system: { volume: 100 }, mic: { volume: 0 }, app: { volume: 126 }, unset: {} })
+  assert.equal(JSON.stringify(cfg).includes("volumeDb"), false)
+})
+
+test("setVolume stores integer percentages on a bus and on a source", () => {
   const cfg = cfgWith([bus("A1")], { sources: { x: { name: "Mic" } } })
-  assert.equal(setVolume(cfg, "A1", -12.5).buses[0]?.volumeDb, -12.5)
-  assert.deepEqual(setVolume(cfg, "x", -3).sources.x, { name: "Mic", volumeDb: -3 })
-  assert.deepEqual(setVolume(cfg, "app:Chrome", 0).sources["app:Chrome"], { volumeDb: 0 })
+  for (const percent of [0, 60, 100, 150]) {
+    assert.equal(setVolume(cfg, "A1", percent).buses[0]?.volume, percent)
+    assert.deepEqual(setVolume(cfg, "x", percent).sources.x, { name: "Mic", volume: percent })
+  }
 })
 
-test("setVolume clamps to +6 dB and treats null and -Infinity as silence", () => {
-  const cfg = cfgWith([bus("B1")])
-  assert.equal(setVolume(cfg, "B1", 9).buses[0]?.volumeDb, 6)
-  assert.equal(setVolume(cfg, "B1", null).buses[0]?.volumeDb, null)
-  assert.equal(setVolume(cfg, "B1", Number.NEGATIVE_INFINITY).buses[0]?.volumeDb, null)
-  assert.equal(setVolume(cfg, "system", 12).sources.system?.volumeDb, 6)
-})
-
-test("setVolume rejects an unknown bus and a NaN volume", () => {
+test("setVolume rejects an unknown bus and values outside the integer percent range", () => {
   const cfg = cfgWith([bus("A1")])
   assert.throws(() => setVolume(cfg, "B4", 0), err("Barramento inexistente"))
-  assert.throws(() => setVolume(cfg, "A1", Number.NaN), err("Volume inválido"))
+  for (const percent of [-1, 151, 60.5, Number.NaN, Infinity]) {
+    assert.throws(() => setVolume(cfg, "A1", percent), err("O volume vai de 0% a 150%"))
+  }
 })
 
 test("setMute mutes a bus and a source and rejects an unknown bus", () => {

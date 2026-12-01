@@ -46,7 +46,7 @@ export type Node = {
   profile: BluetoothProfile | null
   rate: number | null
   latencyMs: number | null
-  volumeDb: number | null
+  volume: number | null
   muted: boolean
   appName: string | null
   mediaName: string | null
@@ -73,7 +73,7 @@ export type Bus = {
   alias: string
   devicePwName: string | null
   delayMs: number
-  volumeDb: number | null
+  volume: number
   muted: boolean
   pinned: boolean
 }
@@ -83,7 +83,7 @@ export type SourceConfig = {
   pinned?: boolean
   hidden?: boolean
   rememberRoutes?: boolean
-  volumeDb?: number | null
+  volume?: number
   muted?: boolean
 }
 
@@ -122,7 +122,7 @@ export type StateSource = {
   pwName: string
   connected: boolean
   muted: boolean
-  volumeDb: number | null
+  volume: number
   routes: Record<string, RouteState>
   pinned: boolean
   hidden: boolean
@@ -159,7 +159,7 @@ export type StateBus = {
   device: StateDevice | null
   connected: boolean
   muted: boolean
-  volumeDb: number | null
+  volume: number
   delayMs: number
   suggestedDelayMs: number | null
   isDefaultMic: boolean

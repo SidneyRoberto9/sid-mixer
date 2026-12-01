@@ -93,7 +93,7 @@ const hardware = (id: string, alias: string, devicePwName: string): Bus => ({
   alias,
   devicePwName,
   delayMs: 0,
-  volumeDb: 0,
+  volume: 100,
   muted: false,
   pinned: true,
 })
@@ -122,7 +122,8 @@ const busOf = (state: State, id: string): StateBus => {
 }
 
 test("buildState on the real graph and the test config matches the stored snapshot", () => {
-  assert.deepEqual(buildState(parseGraph(dump), realConfig(), runtime), snapshot)
+  const graph = parseGraph(dump)
+  assert.deepEqual(buildState(graph, realConfig(), runtime), snapshot)
 })
 
 test("buildState suggests delays from the real reported latencies", () => {
@@ -232,7 +233,7 @@ test("buildState names the system source, microphones and apps", () => {
       pwName: "sid-mixer.system",
       connected: true,
       muted: false,
-      volumeDb: 0,
+      volume: 100,
       routes: {},
       pinned: true,
       hidden: false,
@@ -271,12 +272,12 @@ test("buildState falls back to reproduzindo for an app without a media name and 
 
 test("buildState reads volume and mute from the config first and the live node otherwise", () => {
   const cfg = realConfig()
-  cfg.sources[SNOWBALL] = { volumeDb: null, muted: true }
-  cfg.sources.system = { volumeDb: -6 }
+  cfg.sources[SNOWBALL] = { volume: 0, muted: true }
+  cfg.sources.system = { volume: 79 }
   const state = buildState(parseGraph(dump), cfg, runtime)
-  assert.equal(source(state, SNOWBALL).volumeDb, null)
+  assert.equal(source(state, SNOWBALL).volume, 0)
   assert.equal(source(state, SNOWBALL).muted, true)
-  assert.equal(source(state, "system").volumeDb, -6)
+  assert.equal(source(state, "system").volume, 79)
   assert.equal(source(state, INTERNAL_MIC).muted, false)
 })
 
@@ -652,4 +653,19 @@ test("defaultMicNode finds the node of the chosen mic or bus, and nothing when u
   assert.equal(defaultMicNode(graph, micConfig("B2"))?.name, "sid-mixer.B2.out")
   assert.equal(defaultMicNode(graph, micConfig("B1")), undefined)
   assert.equal(defaultMicNode(parseGraph(dump), micConfig("alsa_input.nope")), undefined)
+})
+
+test("buildState reports hardware controls from its device sink, regardless of the loopback volume", () => {
+  const graph = graphWith([
+    { id: 71, name: EDIFIER, mediaClass: "Audio/Sink", params: { Props: [{ channelVolumes: [0.216], mute: true }] } },
+    {
+      id: 210,
+      name: "sid-mixer.A1",
+      mediaClass: "Audio/Sink",
+      params: { Props: [{ channelVolumes: [1], mute: false }] },
+    },
+  ])
+  const state = buildState(graph, realConfig(), runtime)
+  assert.equal(busOf(state, "A1").volume, 60)
+  assert.equal(busOf(state, "A1").muted, true)
 })

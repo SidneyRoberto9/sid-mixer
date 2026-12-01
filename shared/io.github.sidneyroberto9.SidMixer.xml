@@ -15,10 +15,10 @@
       <arg type="s" name="busId" direction="in"/>
       <arg type="b" name="on" direction="in"/>
     </method>
-    <!-- db may be -inf -->
+    <!-- percent: integer from 0 to 150 on the GNOME scale -->
     <method name="SetVolume">
       <arg type="s" name="targetId" direction="in"/>
-      <arg type="d" name="db" direction="in"/>
+      <arg type="u" name="percent" direction="in"/>
     </method>
     <method name="SetMute">
       <arg type="s" name="targetId" direction="in"/>

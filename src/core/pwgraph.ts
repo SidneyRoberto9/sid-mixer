@@ -1,4 +1,4 @@
-import { linearToDb, portLatencyMs } from "./spa.js"
+import { linearToPercent, portLatencyMs } from "./spa.js"
 import {
   type BluetoothProfile,
   type Graph,
@@ -74,7 +74,7 @@ const toNode = (id: number, info: RawInfo, device: DeviceInfo | undefined, input
     profile: device?.profile ?? null,
     rate,
     latencyMs: portLatencyMs(inputLatency, quantum, rate ?? DEFAULT_RATE),
-    volumeDb: typeof firstVolume === "number" ? linearToDb(firstVolume) : null,
+    volume: typeof firstVolume === "number" ? linearToPercent(firstVolume) : null,
     muted: params.Props?.[0]?.mute === true,
     appName: text(props["application.name"]),
     mediaName: text(props["media.name"]),

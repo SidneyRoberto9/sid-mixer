@@ -1,3 +1,5 @@
+import { MAX_VOLUME_PERCENT } from "./format.js"
+import { linearToPercent } from "./spa.js"
 import {
   type Bus,
   type BusKind,
@@ -12,7 +14,6 @@ import {
 const MAX_BUSES = 9
 const MAX_NAME_LENGTH = 64
 const MAX_DELAY_MS = 1000
-const MAX_DB = 6
 const DELAY_STEP_MS = 10
 const BUS_ID = /^([AB])[1-9]$/
 const ID_PREFIX: Record<BusKind, string> = { hardware: "A", virtual: "B" }
@@ -50,7 +51,24 @@ const uniq = <T>(xs: T[]): T[] => [...new Set(xs)]
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? uniq(v.filter((x): x is string => typeof x === "string")) : []
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback)
-const isDb = (v: unknown): v is number | null => v === null || (typeof v === "number" && Number.isFinite(v))
+const isVolume = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_VOLUME_PERCENT
+
+const parseVolume = ({ volume, volumeDb }: Rec): number | undefined => {
+  if (isVolume(volume)) {
+    return volume
+  }
+  if (volumeDb === null) {
+    return 0
+  }
+  return typeof volumeDb === "number" && Number.isFinite(volumeDb) ? linearToPercent(10 ** (volumeDb / 20)) : undefined
+}
+
+export const validateVolume = (percent: number): void => {
+  if (!isVolume(percent)) {
+    throw new Error("O volume vai de 0% a 150%")
+  }
+}
 const snapDelay = (ms: number): number => Math.round(ms / DELAY_STEP_MS) * DELAY_STEP_MS
 const clampDelay = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(MAX_DELAY_MS, Math.max(0, snapDelay(v))) : 0
@@ -85,7 +103,7 @@ const parseBus = (raw: unknown): Bus | null => {
     alias: typeof raw.alias === "string" ? raw.alias : "",
     devicePwName: kind === "hardware" ? device : null,
     delayMs: kind === "hardware" ? clampDelay(raw.delayMs) : 0,
-    volumeDb: isDb(raw.volumeDb) ? raw.volumeDb : 0,
+    volume: parseVolume(raw) ?? 100,
     muted: raw.muted === true,
     pinned: raw.pinned !== false,
   }
@@ -108,8 +126,9 @@ const parseSource = (raw: Rec): SourceConfig => {
       out[flag] = value
     }
   }
-  if (isDb(raw.volumeDb)) {
-    out.volumeDb = raw.volumeDb
+  const volume = parseVolume(raw)
+  if (volume !== undefined) {
+    out.volume = volume
   }
   return out
 }
@@ -265,7 +284,7 @@ export const createBus = (cfg: Config, kind: BusKind, devicePwName: string, alia
     alias: alias.trim(),
     devicePwName: kind === "hardware" ? devicePwName : null,
     delayMs: 0,
-    volumeDb: 0,
+    volume: 100,
     muted: false,
     pinned: true,
   }
@@ -390,7 +409,7 @@ export const changeDevice = (cfg: Config, busId: string, pwName: string): Config
   return patchBus(cfg, busId, { devicePwName: pwName })
 }
 
-const patchTarget = (cfg: Config, targetId: string, patch: Pick<Bus, "volumeDb"> | Pick<Bus, "muted">): Config => {
+const patchTarget = (cfg: Config, targetId: string, patch: Pick<Bus, "volume"> | Pick<Bus, "muted">): Config => {
   if (kindOfId(targetId) === null) {
     return patchSource(cfg, targetId, patch)
   }
@@ -398,12 +417,9 @@ const patchTarget = (cfg: Config, targetId: string, patch: Pick<Bus, "volumeDb">
   return patchBus(cfg, targetId, patch)
 }
 
-export const setVolume = (cfg: Config, targetId: string, db: number | null): Config => {
-  if (db !== null && Number.isNaN(db)) {
-    throw new Error("Volume inválido")
-  }
-  const volumeDb = db === null || db === Number.NEGATIVE_INFINITY ? null : Math.min(MAX_DB, db)
-  return patchTarget(cfg, targetId, { volumeDb })
+export const setVolume = (cfg: Config, targetId: string, percent: number): Config => {
+  validateVolume(percent)
+  return patchTarget(cfg, targetId, { volume: percent })
 }
 
 export const setMute = (cfg: Config, targetId: string, muted: boolean): Config => patchTarget(cfg, targetId, { muted })

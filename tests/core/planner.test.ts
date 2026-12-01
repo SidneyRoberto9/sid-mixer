@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { defaultConfig } from "../../src/core/config.js"
 import {
+  adoptHardwareBuses,
   adoptSystemOutput,
   beepTargets,
   captureStreams,
   planLinks,
   planReconcile,
   suggestDelays,
+  volumeNodes,
 } from "../../src/core/planner.js"
 import { parseGraph } from "../../src/core/pwgraph.js"
 import type { Bus, Config } from "../../src/core/types.js"
@@ -82,7 +84,7 @@ const hardware = (id: string, devicePwName: string): Bus => ({
   alias: "",
   devicePwName,
   delayMs: 0,
-  volumeDb: 0,
+  volume: 100,
   muted: false,
   pinned: true,
 })
@@ -439,21 +441,83 @@ const withSystem = (volume: number, mute: boolean) =>
 test("adoptSystemOutput takes a volume or mute set from outside into the config", () => {
   const cfg = cfgWith({})
   const volume = adoptSystemOutput(withSystem(0.5, false), cfg)
-  assert.equal(volume.sources.system?.volumeDb, -6)
+  assert.equal(volume.sources.system?.volume, 79)
   assert.equal(volume.sources.system?.muted, undefined)
   const muted = adoptSystemOutput(withSystem(1, true), cfg)
   assert.equal(muted.sources.system?.muted, true)
-  assert.equal(muted.sources.system?.volumeDb, undefined)
-  assert.equal(adoptSystemOutput(withSystem(0, false), cfg).sources.system?.volumeDb, null)
+  assert.equal(muted.sources.system?.volume, undefined)
+  assert.equal(adoptSystemOutput(withSystem(0, false), cfg).sources.system?.volume, 0)
 })
 
 test("adoptSystemOutput changes nothing when the node already matches the config or is absent", () => {
   const cfg = cfgWith({})
   assert.equal(adoptSystemOutput(withSystem(1, false), cfg), cfg)
-  assert.equal(adoptSystemOutput(withSystem(0.9885, false), cfg), cfg, "within the tolerance")
-  const set = { ...cfg, sources: { system: { volumeDb: -6, muted: true } } }
+  assert.equal(adoptSystemOutput(withSystem(0.9885, false), cfg), cfg, "rounds to the same percent")
+  const set = { ...cfg, sources: { system: { volume: 79, muted: true } } }
   assert.equal(adoptSystemOutput(withSystem(0.5, true), set), set)
   assert.equal(adoptSystemOutput(parseGraph(dump), cfg), cfg)
-  const silent = { ...cfg, sources: { system: { volumeDb: null } } }
+  const silent = { ...cfg, sources: { system: { volume: 0 } } }
   assert.equal(adoptSystemOutput(withSystem(0, false), silent), silent)
+})
+
+test("volume and mute targets map to the hardware sink, virtual sink, system, mic, and all playback streams", () => {
+  const graph = graphWith([
+    ...SID_NODES,
+    {
+      id: 901,
+      name: "chrome.second",
+      mediaClass: "Stream/Output/Audio",
+      props: { "application.name": "Google Chrome" },
+    },
+  ])
+  const cfg = cfgWith({})
+  assert.deepEqual(
+    volumeNodes(graph, cfg, "A1").map((node) => node.id),
+    [71]
+  )
+  assert.deepEqual(
+    volumeNodes(graph, cfg, "B2").map((node) => node.id),
+    [220]
+  )
+  assert.deepEqual(
+    volumeNodes(graph, cfg, "system").map((node) => node.id),
+    [200]
+  )
+  assert.deepEqual(
+    volumeNodes(graph, cfg, SNOWBALL).map((node) => node.id),
+    [33]
+  )
+  assert.deepEqual(
+    volumeNodes(graph, cfg, CHROME).map((node) => node.id),
+    [85, 901]
+  )
+})
+
+test("hardware buses adopt external device volume and mute while keeping virtual and disconnected buses", () => {
+  const graph = graphWith([
+    ...SID_NODES,
+    {
+      id: 71,
+      name: EDIFIER,
+      mediaClass: "Audio/Sink",
+      params: { Props: [{ channelVolumes: [0.216], mute: true }] },
+    },
+  ])
+  const cfg = cfgWith({}, [...BUSES, hardware("A3", "off")])
+  const adopted = adoptHardwareBuses(graph, cfg)
+  assert.deepEqual(
+    adopted.buses.map(({ volume, muted }) => [volume, muted]),
+    [
+      [60, true],
+      [100, false],
+      [100, false],
+      [100, false],
+      [100, false],
+    ]
+  )
+  assert.equal(adoptHardwareBuses(graph, adopted), adopted)
+
+  const held = adoptHardwareBuses(graph, cfg, (id, field) => id === "A1" && field === "volume")
+  assert.equal(held.buses[0]?.volume, 100)
+  assert.equal(held.buses[0]?.muted, true)
 })

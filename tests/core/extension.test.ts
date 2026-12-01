@@ -2,20 +2,20 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
+import { percentToPosition, positionToPercent } from "../../src/core/format.js"
 import type { State } from "../../src/core/types.js"
-import { buildPopoverModel, dbToPos, formatStats, panelState, posToDb } from "../../src/extension/viewModel.js"
+import { buildPopoverModel, formatStats, panelState } from "../../src/extension/viewModel.js"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const fixture = (name: string): State =>
   JSON.parse(readFileSync(`${root}tests/fixtures/state-${name}.json`, "utf8")) as State
 
-test("fader maps -inf..+6 dB to 0..1 and back, one decimal", () => {
-  assert.equal(dbToPos(null), 0)
-  assert.equal(posToDb(0), null)
-  assert.equal(dbToPos(6), 1)
-  assert.equal(dbToPos(0), 0.8)
-  for (const db of [-24, -12, -6, -1.5, 0, 3.5, 6]) {
-    assert.equal(posToDb(dbToPos(db)), db)
+test("fader positions map to integer volume percentages across the full range", () => {
+  assert.equal(percentToPosition(0), 0)
+  assert.equal(percentToPosition(150), 1)
+  assert.equal(positionToPercent(0.4039), 61)
+  for (const percent of [0, 60, 100, 150]) {
+    assert.equal(positionToPercent(percentToPosition(percent)), percent)
   }
 })
 
@@ -135,7 +135,7 @@ test("popover fallback: the default input row follows GNOME's real default micro
     id: "alsa_input.usb-Shure",
     pwName: "alsa_input.usb-Shure",
     name: "Shure SM7B",
-    volumeDb: -9,
+    volume: 71,
   }
   state.sources.push(second)
   state.gnomeInputPwName = second.id
@@ -144,7 +144,7 @@ test("popover fallback: the default input row follows GNOME's real default micro
   assert.equal(row?.title, "Entrada padrão")
   assert.equal(row?.targetId, second.id)
   assert.equal(row?.detail, "Shure SM7B")
-  assert.equal(row?.volumeDb, -9)
+  assert.equal(row?.volume, 71)
   assert.equal(row?.controls, true)
 })
 

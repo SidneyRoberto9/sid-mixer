@@ -82,7 +82,7 @@ const makeSource = (cfg: Config, views: BusView[], draft: Draft): StateSource =>
     pwName: draft.pwName,
     connected: draft.connected,
     muted: own.muted ?? draft.node?.muted ?? false,
-    volumeDb: own.volumeDb !== undefined ? own.volumeDb : (draft.node?.volumeDb ?? 0),
+    volume: own.volume ?? draft.node?.volume ?? 100,
     routes,
     pinned: own.pinned ?? draft.id === SYSTEM_ID,
     hidden: own.hidden ?? false,
@@ -107,7 +107,7 @@ const drafts = (graph: Graph, cfg: Config, isDefaultOutput: boolean): Draft[] =>
     detail: isDefaultOutput ? "saída padrão do GNOME" : "sid-mixer não é o padrão",
     pwName: SYSTEM_NODE,
     connected: true,
-    node: null,
+    node: nodeByName(graph, SYSTEM_NODE) ?? null,
     rateNote: null,
   }
   const mics = nodes
@@ -291,8 +291,8 @@ export const buildState = (graph: Graph, cfg: Config, runtime: Runtime): State =
       label: bus.alias === "" ? bus.id : `${bus.id} · ${bus.alias}`,
       device: bus.devicePwName === null ? null : stateDevice(bus.devicePwName, device),
       connected,
-      muted: bus.muted,
-      volumeDb: bus.volumeDb,
+      muted: device?.muted ?? bus.muted,
+      volume: device?.volume ?? bus.volume,
       delayMs: bus.delayMs,
       suggestedDelayMs: suggestions[bus.id] ?? null,
       isDefaultMic: cfg.prefs.defaultMic === bus.id,

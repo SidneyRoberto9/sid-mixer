@@ -11,7 +11,7 @@ const copy = (relative: string): void => {
 }
 
 copy("src/extension/metadata.json")
-// The one dB formatter lives in src/core; the extension directory is isolated, so it gets a copy of the compiled file.
+// Shared volume formatting lives in src/core; the extension directory is isolated, so it gets a copy of the compiled file.
 cpSync(join(root, "dist/src/core/format.js"), join(root, "dist/src/extension/format.js"))
 copy("src/app/icons")
 copy("data")

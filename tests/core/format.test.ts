@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { formatDb } from "../../src/core/format.js"
+import { formatDb, formatPercent } from "../../src/core/format.js"
 
 test("formatDb shows the sign, one decimal and the unit", () => {
   assert.equal(formatDb(6), "+6.0 dB")
@@ -26,4 +26,8 @@ test("the extension ships the very same formatter as the core one", () => {
     readFileSync(`${root}dist/src/extension/format.js`, "utf8"),
     readFileSync(`${root}dist/src/core/format.js`, "utf8")
   )
+})
+
+test("formatPercent shows integer volume with the percent sign", () => {
+  assert.deepEqual([0, 60, 100, 150].map(formatPercent), ["0%", "60%", "100%", "150%"])
 })

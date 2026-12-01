@@ -18,9 +18,6 @@ export const busNodeName = (busId: string): string => `${NODE_PREFIX}${busId}`
 export const busOutNodeName = (busId: string): string => `${busNodeName(busId)}.out`
 export const appSourceId = (node: Node): string => `${APP_PREFIX}${node.appName ?? node.name}`
 
-// Volume readings closer than this to the wanted value count as equal (pw-dump rounds to one decimal).
-export const VOLUME_TOLERANCE_DB = 0.15
-
 export type Pair = [outPort: number, inPort: number]
 export type LinkPlan = { add: Pair[]; remove: number[] }
 export type ReconcilePlan = { createBuses: string[]; destroyNodes: number[]; restartBuses: string[] }
@@ -44,6 +41,19 @@ export const busDevice = (graph: Graph, bus: Bus): Node | undefined => {
 
 export const isBusConnected = (graph: Graph, bus: Bus): boolean =>
   bus.kind === "virtual" || busDevice(graph, bus) !== undefined
+
+// The node that owns a bus or source's volume and mute. An app can have several playback streams.
+export const volumeNodes = (graph: Graph, cfg: Config, targetId: string): Node[] => {
+  if (targetId.startsWith(APP_PREFIX)) {
+    return [...graph.nodes.values()].filter((node) => node.kind === "app-stream" && appSourceId(node) === targetId)
+  }
+  const bus = cfg.buses.find((candidate) => candidate.id === targetId)
+  const node =
+    bus?.kind === "hardware"
+      ? busDevice(graph, bus)
+      : nodeByName(graph, bus === undefined ? (targetId === SYSTEM_ID ? SYSTEM_NODE : targetId) : busNodeName(bus.id))
+  return node === undefined ? [] : [node]
+}
 
 // The recording streams of an app (what a microphone feeds), found by the same `app:` id the playback strips use.
 export const captureStreams = (graph: Graph, sourceId: string): Node[] =>
@@ -221,23 +231,52 @@ export const beepTargets = (graph: Graph, cfg: Config): string[] =>
     .map((bus) => busNodeName(bus.id))
     .filter((name) => nodeByName(graph, name) !== undefined)
 
-// Volume and mute of Som do sistema belong to GNOME too (volume keys, Settings): what the node reports now is
-// adopted into the config, so the fader follows it instead of fighting it. Returns `cfg` itself when nothing differs.
-export const adoptSystemOutput = (graph: Graph, cfg: Config): Config => {
+export type ControlField = "volume" | "muted"
+type HoldControl = (targetId: string, field: ControlField, node: Node, matches: boolean) => boolean
+
+// Merge observed controls independently so an in-flight volume change cannot mask an external mute change.
+const observedControls = (
+  node: Node,
+  targetId: string,
+  controls: { volume?: number; muted?: boolean },
+  hold?: HoldControl
+): { volume?: number; muted?: boolean } => {
+  const sameVolume = node.volume === (controls.volume ?? 100)
+  const sameMute = node.muted === (controls.muted ?? false)
+  const volumeHeld = hold?.(targetId, "volume", node, sameVolume)
+  const muteHeld = hold?.(targetId, "muted", node, sameMute)
+  return {
+    ...(node.volume !== null && !sameVolume && !volumeHeld ? { volume: node.volume } : {}),
+    ...(!sameMute && !muteHeld ? { muted: node.muted } : {}),
+  }
+}
+
+export const adoptSystemOutput = (graph: Graph, cfg: Config, hold?: HoldControl): Config => {
   const node = nodeByName(graph, SYSTEM_NODE)
   if (node === undefined) {
     return cfg
   }
   const own = cfg.sources[SYSTEM_ID] ?? {}
-  const wantDb = own.volumeDb === undefined ? 0 : own.volumeDb
-  const sameDb =
-    wantDb === null || node.volumeDb === null
-      ? wantDb === node.volumeDb
-      : Math.abs(node.volumeDb - wantDb) <= VOLUME_TOLERANCE_DB
-  const sameMute = node.muted === (own.muted ?? false)
-  if (sameDb && sameMute) {
+  const observed = observedControls(node, SYSTEM_ID, own, hold)
+  if (observed.volume === undefined && observed.muted === undefined) {
     return cfg
   }
-  const adopted = { ...own, ...(sameDb ? {} : { volumeDb: node.volumeDb }), ...(sameMute ? {} : { muted: node.muted }) }
-  return { ...cfg, sources: { ...cfg.sources, [SYSTEM_ID]: adopted } }
+  return { ...cfg, sources: { ...cfg.sources, [SYSTEM_ID]: { ...own, ...observed } } }
+}
+
+export const adoptHardwareBuses = (graph: Graph, cfg: Config, hold?: HoldControl): Config => {
+  let changed = false
+  const buses = cfg.buses.map((bus) => {
+    const device = bus.kind === "hardware" ? busDevice(graph, bus) : undefined
+    if (device === undefined) {
+      return bus
+    }
+    const observed = observedControls(device, bus.id, bus, hold)
+    if (observed.volume === undefined && observed.muted === undefined) {
+      return bus
+    }
+    changed = true
+    return { ...bus, ...observed }
+  })
+  return changed ? { ...cfg, buses } : cfg
 }

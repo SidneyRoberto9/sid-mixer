@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { dbToLinear, linearToDb, portLatencyMs, spaJsonString } from "../../src/core/spa.js"
+import { linearToPercent, percentToWpctl, portLatencyMs, spaJsonString } from "../../src/core/spa.js"
 
 test("spaJsonString keeps quotes, equals, accents and emoji intact inside one double-quoted literal", () => {
   assert.equal(spaJsonString('Fone "pro" = 1 ção 🎧'), '"Fone \\"pro\\" = 1 ção 🎧"')
@@ -10,16 +10,24 @@ test("spaJsonString escapes backslashes and newlines", () => {
   assert.equal(spaJsonString("a\\b\nc"), '"a\\\\b\\nc"')
 })
 
-test("dbToLinear maps -inf (null) to 0 and +6 dB to about 1.9953", () => {
-  assert.equal(dbToLinear(null), 0)
-  assert.ok(Math.abs(dbToLinear(6) - 1.9953) < 0.0001)
+test("converts both directions between node amplitude and GNOME's cubic scale", () => {
+  for (const [percent, wpctl, linear] of [
+    [0, 0, 0],
+    [60, 0.6, 0.216],
+    [100, 1, 1],
+    [150, 1.5, 3.375],
+  ] as const) {
+    assert.equal(percentToWpctl(percent), wpctl)
+    assert.equal(linearToPercent(linear), percent)
+    assert.equal(linearToPercent(percentToWpctl(percent) ** 3), percent)
+  }
 })
 
-test("linearToDb returns one decimal, null for silence and never -0", () => {
-  assert.equal(linearToDb(1), 0)
-  assert.equal(linearToDb(0), null)
-  assert.equal(linearToDb(0.835616), -1.6)
-  assert.equal(linearToDb(0.999), 0)
+test("rounds node amplitude to an integer percent within the contract range", () => {
+  assert.equal(linearToPercent(0.835616), 94)
+  assert.equal(linearToPercent(0.6049 ** 3), 60)
+  assert.equal(linearToPercent(0.6051 ** 3), 61)
+  assert.equal(linearToPercent(8), 150)
 })
 
 test("portLatencyMs converts quanta to ms with one decimal", () => {

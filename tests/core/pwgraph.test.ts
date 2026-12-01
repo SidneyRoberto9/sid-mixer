@@ -94,10 +94,10 @@ test("reads defaults from the default metadata object", () => {
   assert.ok(graph.defaults.configuredSource?.endsWith("mono-fallback"))
 })
 
-test("volume comes from the first channel volume, in dB with one decimal", () => {
-  assert.equal(nodeById(71).volumeDb, -1.6)
+test("volume comes from the first channel volume, as a rounded GNOME percent", () => {
+  assert.equal(nodeById(71).volume, 94)
   assert.equal(nodeById(71).muted, false)
-  assert.equal(nodeById(54).volumeDb, 0)
+  assert.equal(nodeById(54).volume, 100)
 })
 
 test("latency is the first input port Latency param, quanta plus ns", () => {

@@ -1,3 +1,5 @@
+import { MAX_VOLUME_PERCENT } from "./format.js"
+
 export type LatencyParam = { maxQuantum?: number; maxRate?: number; maxNs?: number }
 
 const oneDecimal = (x: number): number => {
@@ -7,9 +9,11 @@ const oneDecimal = (x: number): number => {
 
 export const spaJsonString = (s: string): string => JSON.stringify(s)
 
-export const dbToLinear = (db: number | null): number => (db === null ? 0 : 10 ** (db / 20))
+// PipeWire reports linear channel amplitude; GNOME and wpctl use its cube root.
+export const linearToPercent = (linear: number): number =>
+  Math.min(MAX_VOLUME_PERCENT, Math.max(0, Math.round(Math.cbrt(linear) * 100)))
 
-export const linearToDb = (x: number): number | null => (x > 0 ? oneDecimal(20 * Math.log10(x)) : null)
+export const percentToWpctl = (percent: number): number => percent / 100
 
 export const portLatencyMs = (
   latencyParam: LatencyParam | null | undefined,

@@ -11,9 +11,9 @@ const TOP =
   "version pipewire firstRun isDefaultOutput gnomeOutputName gnomeOutputPwName gnomeInputName gnomeInputPwName defaultMic autostart sources buses order"
 const WARNING = "kind byApp appSourceId suggestedMicPwName suggestedMicName"
 const SOURCE =
-  "id kind group name originalName detail pwName connected muted volumeDb routes pinned hidden rememberRoutes rateNote isDefaultMic"
+  "id kind group name originalName detail pwName connected muted volume routes pinned hidden rememberRoutes rateNote isDefaultMic"
 const BUS =
-  "id kind alias label device connected muted volumeDb delayMs suggestedDelayMs isDefaultMic pinned sourcesCount warning rateNote"
+  "id kind alias label device connected muted volume delayMs suggestedDelayMs isDefaultMic pinned sourcesCount warning rateNote"
 const keys = (list: string): string[] => list.split(" ").sort()
 
 test("there is at least one state-*.json fixture", () => {
@@ -36,6 +36,10 @@ for (const file of files) {
     for (const source of state.sources) {
       assert.deepEqual(Object.keys(source).sort(), keys(SOURCE), `source ${source.id}`)
       assert.deepEqual(Object.keys(source.routes).sort(), [...busIds].sort(), `routes of ${source.id}`)
+    }
+
+    for (const { id, volume } of [...state.buses, ...state.sources]) {
+      assert.ok(Number.isInteger(volume) && volume >= 0 && volume <= 150, `volume of ${id}`)
     }
 
     const flagged = [

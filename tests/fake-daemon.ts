@@ -1,6 +1,7 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import System from "system"
+import { validateVolume } from "../src/core/config.js"
 import {
   BUS_NAME,
   type BusKind,
@@ -142,7 +143,7 @@ const createBus = (kind: BusKind, devicePwName: string, alias: string): string =
     device,
     connected: true,
     muted: false,
-    volumeDb: 0,
+    volume: 100,
     delayMs: 0,
     suggestedDelayMs: null,
     isDefaultMic: false,
@@ -209,9 +210,9 @@ const dbus = {
     commit()
   },
 
-  SetVolume: (targetId: string, db: number): void => {
-    const target = need(findSource(targetId) ?? findBus(targetId))
-    target.volumeDb = db === -Infinity ? null : Math.min(6, round1(db))
+  SetVolume: (targetId: string, percent: number): void => {
+    validateVolume(percent)
+    need(findSource(targetId) ?? findBus(targetId)).volume = percent
     commit()
   },
 
