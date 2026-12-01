@@ -1,0 +1,187 @@
+export const BUS_NAME = "io.github.sidneyroberto9.SidMixer"
+export const OBJECT_PATH = "/io/github/sidneyroberto9/SidMixer"
+export const INTERFACE = BUS_NAME
+export const EXTENSION_UUID = "sid-mixer@sidneyroberto9.github.io"
+export const APP_ID = BUS_NAME
+export const NODE_PREFIX = "sid-mixer."
+
+export type NodeKind = "hw-sink" | "hw-source" | "app-stream" | "sid" | "other"
+export type BluetoothProfile = "a2dp" | "hfp"
+export type PortDirection = "in" | "out"
+export type BusKind = "hardware" | "virtual"
+export type SourceKind = "system" | "mic" | "virtual" | "app"
+export type SourceGroup = "inputs" | "apps"
+export type OrderGroup = SourceGroup | "buses"
+export type RouteState = "on" | "off" | "disabled"
+export type DeviceDirection = "output" | "input"
+export type DeviceListState = "free" | "taken" | "off"
+export type BusWarningKind = "hfp"
+
+export type Port = {
+  id: number
+  nodeId: number
+  direction: PortDirection
+  channel: string
+  monitor: boolean
+}
+
+export type Link = {
+  id: number
+  outPort: number
+  inPort: number
+}
+
+export type Node = {
+  id: number
+  name: string
+  description: string
+  mediaClass: string
+  kind: NodeKind
+  deviceId: number | null
+  bluetooth: boolean
+  profile: BluetoothProfile | null
+  rate: number | null
+  latencyMs: number | null
+  volumeDb: number | null
+  muted: boolean
+  appName: string | null
+  mediaName: string | null
+  ports: { in: Port[]; out: Port[] }
+}
+
+export type GraphDefaults = {
+  sink: string | null
+  source: string | null
+  configuredSink: string | null
+  configuredSource: string | null
+}
+
+export type Graph = {
+  nodes: Map<number, Node>
+  ports: Map<number, Port>
+  links: Link[]
+  defaults: GraphDefaults
+}
+
+export type Bus = {
+  id: string
+  kind: BusKind
+  alias: string
+  devicePwName: string | null
+  delayMs: number
+  volumeDb: number | null
+  muted: boolean
+  pinned: boolean
+}
+
+export type SourceConfig = {
+  name?: string
+  pinned?: boolean
+  hidden?: boolean
+  rememberRoutes?: boolean
+  volumeDb?: number | null
+  muted?: boolean
+}
+
+export type Order = {
+  inputs: string[]
+  apps: string[]
+  buses: string[]
+}
+
+export type Prefs = {
+  defaultOutput: boolean
+  defaultMicBus: string | null
+  autostart: boolean
+  previousSink: string | null
+  previousSource: string | null
+}
+
+export type Config = {
+  version: 1
+  firstRunDone: boolean
+  buses: Bus[]
+  routes: Record<string, Record<string, boolean>>
+  sources: Record<string, SourceConfig>
+  order: Order
+  prefs: Prefs
+}
+
+export type StateSource = {
+  id: string
+  kind: SourceKind
+  group: SourceGroup
+  name: string
+  originalName: string
+  detail: string
+  pwName: string
+  connected: boolean
+  muted: boolean
+  volumeDb: number | null
+  routes: Record<string, RouteState>
+  pinned: boolean
+  hidden: boolean
+  rememberRoutes: boolean
+  rateNote: string | null
+}
+
+export type StateDevice = {
+  pwName: string
+  name: string
+  bluetooth: boolean
+  profile: BluetoothProfile | null
+  rate: number | null
+  latencyMs: number | null
+}
+
+export type BusWarning = {
+  kind: BusWarningKind
+  byApp: string
+}
+
+export type StateBus = {
+  id: string
+  kind: BusKind
+  alias: string
+  label: string
+  device: StateDevice | null
+  connected: boolean
+  muted: boolean
+  volumeDb: number | null
+  delayMs: number
+  suggestedDelayMs: number | null
+  isDefaultMic: boolean
+  pinned: boolean
+  sourcesCount: number
+  warning: BusWarning | null
+}
+
+export type PipewireStatus = {
+  connected: boolean
+  version: string | null
+  rate: number | null
+  disconnectedSince: string | null
+}
+
+export type State = {
+  version: 1
+  pipewire: PipewireStatus
+  firstRun: boolean
+  isDefaultOutput: boolean
+  gnomeOutputName: string | null
+  defaultMicBus: string | null
+  autostart: boolean
+  sources: StateSource[]
+  buses: StateBus[]
+  order: Order
+}
+
+export type Levels = Record<string, [number, number]>
+
+export type DeviceListItem = {
+  pwName: string
+  name: string
+  bluetooth: boolean
+  state: DeviceListState
+  takenBy: string | null
+}
