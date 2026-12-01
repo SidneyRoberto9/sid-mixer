@@ -11,6 +11,7 @@ const copy = (relative: string): void => {
 }
 
 copy("src/extension/metadata.json")
+copy("src/app/icons")
 copy("data")
 for (const file of existsSync(join(root, "shared")) ? readdirSync(join(root, "shared")) : []) {
   if (file.endsWith(".xml")) {
