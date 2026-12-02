@@ -1,5 +1,5 @@
 [Unit]
-Description=whismur audio routing daemon
+Description=Whismur audio routing daemon
 PartOf=graphical-session.target
 After=pipewire.service wireplumber.service
 

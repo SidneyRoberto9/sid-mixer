@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs whismur for the current user. No root needed. Safe to run again: it replaces
+# Installs Whismur for the current user. No root needed. Safe to run again: it replaces
 # what an earlier run installed. Undo with ./uninstall.sh.
 set -euo pipefail
 
@@ -46,7 +46,7 @@ need pw-metadata "$PW_HINT"
 need pw-play "$PW_HINT"
 need wpctl "Install WirePlumber (package wireplumber)."
 need gst-inspect-1.0 "Install the GStreamer tools (package gstreamer1.0-tools on Debian/Ubuntu/Zorin, gstreamer1 on Fedora)."
-need systemctl "whismur runs as a systemd user service."
+need systemctl "Whismur runs as a systemd user service."
 
 shell_major=""
 if command -v gnome-shell >/dev/null 2>&1; then
@@ -72,7 +72,7 @@ if command -v systemctl >/dev/null 2>&1 && ! systemctl --user show-environment >
 fi
 
 if ((${#problems[@]} > 0)); then
-  printf 'error: whismur cannot be installed yet:\n' >&2
+  printf 'error: Whismur cannot be installed yet:\n' >&2
   printf '  - %s\n' "${problems[@]}" >&2
   exit 1
 fi
@@ -198,4 +198,4 @@ else
   warn "GNOME Shell has not loaded the extension yet. On Wayland, log out and back in once, then run: gnome-extensions enable $UUID"
 fi
 
-say "Done. Open whismur from the app grid, or click its icon in the top bar."
+say "Done. Open Whismur from the app grid, or click its icon in the top bar."
