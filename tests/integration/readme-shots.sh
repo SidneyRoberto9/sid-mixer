@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Real README screenshots of sid-mixer on a GNOME 46 desktop (real PipeWire, real devices). Regenerates the PNGs in
+# Real README screenshots of whismur on a GNOME 46 desktop (real PipeWire, real devices). Regenerates the PNGs in
 # docs/screenshots/ (mixer menu new-bus delay preferences narrow popover desktop).
 #
 # Run it ON the test desktop, from the repo root, after `npm run build` (dist/ is needed). From another machine, with
-# SID_MIXER_TEST_HOST set to the ssh host of the test desktop (the repo has no default for it):
+# WHISMUR_TEST_HOST set to the ssh host of the test desktop (the repo has no default for it):
 #
-#   H="${SID_MIXER_TEST_HOST:?set SID_MIXER_TEST_HOST to the ssh host of your GNOME 46 test desktop}"
-#   rsync -a --delete --exclude node_modules --exclude .git --exclude .claude ./ "$H":sid-mixer-shots/
-#   ssh "$H" 'cd sid-mixer-shots && bash tests/integration/readme-shots.sh [state | shot names...]'
-#   rsync -a --include='*.png' --exclude='*' "$H":sid-mixer-shots-out/ docs/screenshots/
+#   H="${WHISMUR_TEST_HOST:?set WHISMUR_TEST_HOST to the ssh host of your GNOME 46 test desktop}"
+#   rsync -a --delete --exclude node_modules --exclude .git --exclude .claude ./ "$H":whismur-shots/
+#   ssh "$H" 'cd whismur-shots && bash tests/integration/readme-shots.sh [state | shot names...]'
+#   rsync -a --include='*.png' --exclude='*' "$H":whismur-shots-out/ docs/screenshots/
 #
 # The *.txt files next to the PNGs in the output dir (defaults before/after, state) are logs, not deliverables.
 #
-# Everything runs inside ONE dbus-run-session (isolated session bus), the REAL sid-mixerd on the real PipeWire, a
+# Everything runs inside ONE dbus-run-session (isolated session bus), the REAL whismurd on the real PipeWire, a
 # throw-away config dir and a headless GNOME Shell (own Wayland socket) as the compositor for every shot. The default
 # sink/source are recorded first, restored by the daemon's SIGTERM (and by the trap if that fails) and compared at the
 # end. Nothing is added to the real user session.
@@ -30,18 +30,18 @@ ROOT=$(pwd)
 SHOTS=("$@")
 [ ${#SHOTS[@]} -eq 0 ] && SHOTS=(mixer menu new-bus delay preferences narrow popover desktop)
 
-BUS=io.github.sidneyroberto9.SidMixer
-OBJ=/io/github/sidneyroberto9/SidMixer
+BUS=io.github.sidneyroberto9.Whismur
+OBJ=/io/github/sidneyroberto9/Whismur
 SINK=${SHOTS_SINK:-alsa_output.pci-0000_04_00.6.analog-stereo}
 BT_PATTERN=${SHOTS_BT_PATTERN:-EDIFIER}
 MIC_PATTERN=${SHOTS_MIC_PATTERN:-Snowball}
-UUID=sid-mixer@sidneyroberto9.github.io
+UUID=whismur@sidneyroberto9.github.io
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 export LANG=pt_BR.UTF-8
-CFG=/tmp/sid-mixer-shots-config # the daemon's XDG_CONFIG_HOME
-WORK=/tmp/sid-mixer-shots-work  # logs + the headless shell's XDG dirs
-OUT=${OUT:-$HOME/sid-mixer-shots-out}
-WL=sid-mixer-shots-wl
+CFG=/tmp/whismur-shots-config # the daemon's XDG_CONFIG_HOME
+WORK=/tmp/whismur-shots-work  # logs + the headless shell's XDG dirs
+OUT=${OUT:-$HOME/whismur-shots-out}
+WL=whismur-shots-wl
 DLOG=$WORK/daemon.log
 PIDS=()
 declare -A WAVPID
@@ -69,7 +69,7 @@ state() { gcall GetState | unq; }
 sj() { state | jq -r "$@"; }
 str() { printf "'%s'" "$1"; }
 nodes() { pw-dump | jq -r '.[]|select(.type=="PipeWire:Interface:Node")|.info.props["node.name"]'; }
-sid_nodes() { nodes | grep -c '^sid-mixer\.' || true; }
+sid_nodes() { nodes | grep -c '^whismur\.' || true; }
 meta_of() { pw-dump | jq -r --arg k "$1" '.[]|select(.type=="PipeWire:Interface:Metadata" and .props["metadata.name"]=="default")|.metadata[]|select(.key==$k)|.value.name'; }
 snap() {
   printf 'default sink:       %s\ndefault source:     %s\nconfigured sink:    %s\nconfigured source:  %s\n' \
@@ -97,14 +97,14 @@ cleanup() {
   set +e
   [ -n "${HIDER:-}" ] && kill "$HIDER" 2>/dev/null
   for p in "${WAVPID[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done
-  pkill -f -- "sid-mixer-shots-.*\\.wav" 2>/dev/null
+  pkill -f -- "whismur-shots-.*\\.wav" 2>/dev/null
   for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null; done
   [ -n "${DPID:-}" ] && kill -TERM "$DPID" 2>/dev/null && wait "$DPID" 2>/dev/null
-  pkill -f -- 'pw-loopback --name sid-mixer\.' 2>/dev/null
+  pkill -f -- 'pw-loopback --name whismur\.' 2>/dev/null
   sleep 0.5
   restore_defaults
   pkill -f -- "wayland-display=$WL" 2>/dev/null
-  rm -rf "$CFG" "$WORK" "$XDG_RUNTIME_DIR"/sid-mixer-shots-*
+  rm -rf "$CFG" "$WORK" "$XDG_RUNTIME_DIR"/whismur-shots-*
   rm -f "$XDG_RUNTIME_DIR/$WL" "$XDG_RUNTIME_DIR/$WL.lock"
   exit "$rc"
 }
@@ -114,7 +114,7 @@ trap cleanup EXIT
 
 step "preflight"
 pw-dump >/dev/null || fail "PipeWire is not reachable"
-[ "$(sid_nodes)" = 0 ] || fail "sid-mixer.* nodes already exist"
+[ "$(sid_nodes)" = 0 ] || fail "whismur.* nodes already exist"
 ORIG_sink=$(meta_of default.audio.sink)
 ORIG_source=$(meta_of default.audio.source)
 BEFORE=$(snap)
@@ -142,7 +142,7 @@ def system(t):
     return env(t, 0.25, .35) * math.sin(2 * math.pi * 440 * t)
 for name, fn, amp in (("spotify", spotify, .9), ("firefox", firefox, .9), ("discord", discord, .9), ("system", system, .9)):
     frames = b"".join(struct.pack("<h", int(32767 * amp * fn(i / rate))) for i in range(rate * secs))
-    with wave.open(f"{d}/sid-mixer-shots-{name}.wav", "wb") as w:
+    with wave.open(f"{d}/whismur-shots-{name}.wav", "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
         for _ in range(reps):
             w.writeframes(frames)
@@ -150,7 +150,7 @@ PY
 
 # ---------- the real daemon ----------
 
-step "start the real sid-mixerd (config in $CFG)"
+step "start the real whismurd (config in $CFG)"
 XDG_CONFIG_HOME=$CFG gjs -m "$ROOT/dist/src/daemon/main.js" >>"$DLOG" 2>&1 &
 DPID=$!
 wait_until 20 "daemon owns $BUS and PipeWire is connected" eval '[ "$(sj .pipewire.connected)" = true ]'
@@ -163,10 +163,10 @@ BT=$(gcall ListDevices output | unq | jq -r --arg re "$BT_PATTERN" '[.[]|select(
 [ "$(gcall CreateBus hardware "$(str "$BT")" Fone)" = "('A2',)" ] || fail "A2"
 [ "$(gcall CreateBus virtual "''" Chamada)" = "('B1',)" ] || fail "B1"
 [ "$(gcall CreateBus virtual "''" Stream)" = "('B2',)" ] || fail "B2"
-for n in A1 A2 B1 B2; do wait_until 15 "sid-mixer.$n exists" eval "nodes | grep -qx sid-mixer.$n"; done
+for n in A1 A2 B1 B2; do wait_until 15 "whismur.$n exists" eval "nodes | grep -qx whismur.$n"; done
 wait_until 15 "bus A2 connected" eval '[ "$(sj ".buses[]|select(.id==\"A2\").connected")" = true ]'
 
-step "GNOME defaults: sid-mixer as default output (system -> A1+A2) and default mic B1"
+step "GNOME defaults: whismur as default output (system -> A1+A2) and default mic B1"
 MIC=$(sj --arg re "$MIC_PATTERN" '[.sources[]|select(.kind=="mic" and .connected and (.name|test($re)))][0].id // empty')
 [ -n "$MIC" ] || fail "no microphone matching $MIC_PATTERN in the state"
 gcall MakeDefaultOutput >/dev/null
@@ -182,8 +182,8 @@ gcall SetPinned "$(str "$MIC")" true >/dev/null
 sj --arg re "$MIC_PATTERN" '.sources[]|select(.kind=="mic" and (.name|test($re)|not))|.id' | while IFS= read -r id; do gcall SetHidden "$(str "$id")" true >/dev/null; done
 gcall SetVolume B1 79 >/dev/null
 gcall SetVolume B2 86 >/dev/null
-wait_until 15 "sid-mixer.system is the default sink" eval '[ "$(meta_of default.audio.sink)" = sid-mixer.system ]'
-wait_until 15 "sid-mixer.B1.out is the default source" eval '[ "$(meta_of default.audio.source)" = sid-mixer.B1.out ]'
+wait_until 15 "whismur.system is the default sink" eval '[ "$(meta_of default.audio.sink)" = whismur.system ]'
+wait_until 15 "whismur.B1.out is the default source" eval '[ "$(meta_of default.audio.source)" = whismur.B1.out ]'
 
 step "privacy: hide every app that is not one of the demo clients (kept running in the background)"
 DEMO=$'app:Spotify\napp:Firefox\napp:Discord\napp:Alertas do sistema'
@@ -201,7 +201,7 @@ step "demo clients (pw-play, volume 0.05): Spotify, Firefox, Discord + a tone fo
 play() { # play <wav> <application.name> <media.name>
   ( while :; do
       LC_NUMERIC=C pw-play --volume 0.05 --media-role Music \
-        -P "{ application.name=\"$2\" node.name=\"$2\" media.name=\"$3\" }" "$XDG_RUNTIME_DIR/sid-mixer-shots-$1.wav" || sleep 1
+        -P "{ application.name=\"$2\" node.name=\"$2\" media.name=\"$3\" }" "$XDG_RUNTIME_DIR/whismur-shots-$1.wav" || sleep 1
     done ) >/dev/null 2>&1 &
   WAVPID[$1]=$!
 }
@@ -234,7 +234,7 @@ gjs -m "$ROOT/tests/integration/levels-probe.js" 3 | tee "$WORK/peaks.txt"
 state >"$OUT/state.json.txt"
 echo "-- final state summary"
 state | jq -c '{def:.isDefaultOutput, mic:.defaultMic, buses:[.buses[]|{id,label,delayMs,sug:.suggestedDelayMs,connected}], sources:[.sources[]|{id:(.id|sub("alsa_input.*";"<mic>")),name,hidden,routes}]}'
-pw-link -l | grep -c 'sid-mixer' | sed 's/^/pw-link lines with sid-mixer: /'
+pw-link -l | grep -c 'whismur' | sed 's/^/pw-link lines with whismur: /'
 [ "${SHOTS[0]}" = state ] && { echo "(state only)"; exit 0; }
 
 # ---------- headless GNOME Shell ----------
@@ -244,7 +244,7 @@ prep_xdg() { # prep_xdg: fresh XDG dirs + the built extension (a throw-away copy
   rm -rf "$XDG"
   mkdir -p "$XDG/data/gnome-shell/extensions/$UUID" "$XDG/config" "$XDG/cache"
   # The whole of dist/src/extension, devShot.js included: the release extension does not ship it, the extension only
-  # imports it when SID_MIXER_SCREENSHOT is set (see tests/integration/ext-shot.sh).
+  # imports it when WHISMUR_SCREENSHOT is set (see tests/integration/ext-shot.sh).
   cp -r "$ROOT"/dist/src/extension/. "$XDG/data/gnome-shell/extensions/$UUID/"
   env XDG_CONFIG_HOME="$XDG/config" GSETTINGS_BACKEND=keyfile gsettings set org.gnome.shell enabled-extensions "[\"$UUID\"]"
   env XDG_CONFIG_HOME="$XDG/config" GSETTINGS_BACKEND=keyfile gsettings set org.gnome.shell disable-user-extensions false
@@ -282,7 +282,7 @@ shell_shot() { # shell_shot <png-name> <WxH> [VAR=value ...]: the extension's de
   local png=$1 size=$2
   shift 2
   rm -f "$OUT/$png"
-  start_shell "$size" SID_MIXER_SCREENSHOT="$OUT/$png" "$@"
+  start_shell "$size" WHISMUR_SCREENSHOT="$OUT/$png" "$@"
 }
 wait_devshot() {
   for _ in $(seq 120); do grep -q "devShot: saved\|devShot: failed" "$WORK/shell.log" 2>/dev/null && break; sleep 0.3; done
@@ -316,9 +316,9 @@ if want popover; then
 fi
 
 if want desktop; then
-  step "desktop (SID_MIXER_SCREENSHOT_STAGE=1: whole screen, mixer window moved top-left, popover open on top)"
+  step "desktop (WHISMUR_SCREENSHOT_STAGE=1: whole screen, mixer window moved top-left, popover open on top)"
   prep_xdg
-  shell_shot desktop.png 1280x800 SID_MIXER_SCREENSHOT_STAGE=1
+  shell_shot desktop.png 1280x800 WHISMUR_SCREENSHOT_STAGE=1
   bg app --width "${DESK_W:-840}" --height "${DESK_H:-680}"
   APP=$!
   wait_devshot
@@ -332,7 +332,7 @@ fi
 step "stop the demo clients and the daemon, verify the defaults"
 kill "$HIDER" 2>/dev/null; wait "$HIDER" 2>/dev/null; HIDER=""
 for p in "${WAVPID[@]}"; do kill "$p" 2>/dev/null; done
-pkill -f -- "sid-mixer-shots-.*\\.wav" 2>/dev/null
+pkill -f -- "whismur-shots-.*\\.wav" 2>/dev/null
 kill -TERM "$DPID"
 wait "$DPID"; echo "daemon exit code: $?"
 DPID=""
@@ -341,6 +341,6 @@ AFTER=$(snap)
 echo "$AFTER" >"$OUT/defaults-after.txt"
 echo "$AFTER"
 [ "$AFTER" = "$BEFORE" ] && echo "DEFAULTS RESTORED: identical to the snapshot before" || { echo "DEFAULTS DIFFER" >&2; diff <(echo "$BEFORE") <(echo "$AFTER") >&2; }
-echo "sid-mixer.* nodes left: $(sid_nodes)"
+echo "whismur.* nodes left: $(sid_nodes)"
 [ -f "$WORK/hidden.txt" ] && { echo "apps hidden during the run:"; sort -u "$WORK/hidden.txt"; }
 [ "$FAILED" = 0 ] || exit 1

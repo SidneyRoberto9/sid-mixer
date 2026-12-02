@@ -19,7 +19,7 @@ const loadStyle = (): void => {
   }
 }
 
-// The daemon owns the bus name `io.github.sidneyroberto9.SidMixer` (APP_ID), so the GApplication that makes this
+// The daemon owns the bus name `io.github.sidneyroberto9.Whismur` (APP_ID), so the GApplication that makes this
 // window a single instance registers `<APP_ID>.Window` instead. The Wayland app-id (and so the .desktop match and the
 // icon) stays APP_ID.
 GLib.set_prgname(APP_ID)
@@ -34,7 +34,7 @@ app.connect("command-line", (_app: Adw.Application, commandLine: Gio.Application
   try {
     return run(commandLine)
   } catch (error) {
-    printerr(`sid-mixer: ${String(error)}\n${(error as Error).stack ?? ""}`)
+    printerr(`whismur: ${String(error)}\n${(error as Error).stack ?? ""}`)
 
     return 1
   }
@@ -68,7 +68,7 @@ const run = (commandLine: Gio.ApplicationCommandLine): number => {
   app.hold()
   import("./devHooks.js")
     .then((dev) => dev.runDev(args, open, () => app.quit()))
-    .catch((error: unknown) => printerr(`sid-mixer: ${String(error)}\n${(error as Error).stack ?? ""}`))
+    .catch((error: unknown) => printerr(`whismur: ${String(error)}\n${(error as Error).stack ?? ""}`))
     .finally(() => app.release())
 
   return 0

@@ -11,13 +11,13 @@ type SelectorDeps = { open: boolean; onToggle: (open: boolean) => void; pick: (i
 
 const optionButton = (option: MicOption, pick: () => void): St.Button => {
   const tone = option.disabled ? "faint" : "dim"
-  const name = label("sid-mixer-option-name", option.label)
+  const name = label("whismur-option-name", option.label)
   name.set({ x_expand: true, y_align: Clutter.ActorAlign.CENTER })
-  const row = new St.BoxLayout({ style_class: "sid-mixer-option-row", x_expand: true })
+  const row = new St.BoxLayout({ style_class: "whismur-option-row", x_expand: true })
   row.add_child(makeIcon(option.icon, tone))
   row.add_child(name)
   if (option.detail) {
-    const detail = label("sid-mixer-option-detail", option.detail)
+    const detail = label("whismur-option-detail", option.detail)
     detail.set({ y_align: Clutter.ActorAlign.CENTER })
     row.add_child(detail)
   }
@@ -25,7 +25,7 @@ const optionButton = (option: MicOption, pick: () => void): St.Button => {
     row.add_child(makeIcon("check", "accent"))
   }
   const button = new St.Button({
-    style_class: "sid-mixer-option",
+    style_class: "whismur-option",
     child: row,
     can_focus: true,
     reactive: true,
@@ -41,13 +41,13 @@ const optionButton = (option: MicOption, pick: () => void): St.Button => {
 
 // SelectRow of the Doop design: "Microfone principal · <current>" and the list it opens inline, mics first, then buses.
 export class MicSelectorRow {
-  readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-selector" })
+  readonly actor = new St.BoxLayout({ vertical: true, style_class: "whismur-selector" })
   // Folds the list without telling onToggle: the popover calls it when it closes, instead of rebuilding.
   readonly collapse: () => void
 
   constructor(model: MicSelector, deps: SelectorDeps) {
     let open = deps.open
-    const list = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-select-list", visible: open })
+    const list = new St.BoxLayout({ vertical: true, style_class: "whismur-select-list", visible: open })
     const chevron = new St.Bin({
       y_align: Clutter.ActorAlign.CENTER,
       child: makeIcon(open ? "chevronup" : "chevron", "dim", 14),
@@ -58,17 +58,17 @@ export class MicSelectorRow {
       y_align: Clutter.ActorAlign.CENTER,
     })
     iconBin.set_width(SELECT_ICON_GUTTER)
-    const value = label("sid-mixer-select-value", model.current)
+    const value = label("whismur-select-value", model.current)
     value.set({ x_expand: true, y_align: Clutter.ActorAlign.CENTER })
-    const caption = label("sid-mixer-select-label", `${model.title} ·`)
+    const caption = label("whismur-select-label", `${model.title} ·`)
     caption.set({ y_align: Clutter.ActorAlign.CENTER })
-    const row = new St.BoxLayout({ style_class: "sid-mixer-select-row", x_expand: true })
+    const row = new St.BoxLayout({ style_class: "whismur-select-row", x_expand: true })
     row.add_child(iconBin)
     row.add_child(caption)
     row.add_child(value)
     row.add_child(chevron)
     const button = new St.Button({
-      style_class: "sid-mixer-select",
+      style_class: "whismur-select",
       child: row,
       can_focus: true,
       reactive: true,
@@ -92,7 +92,7 @@ export class MicSelectorRow {
     for (const option of model.options) {
       if (option.group !== group) {
         group = option.group
-        list.add_child(label("sid-mixer-select-group", group))
+        list.add_child(label("whismur-select-group", group))
       }
       list.add_child(
         optionButton(option, () => {

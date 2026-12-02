@@ -59,9 +59,9 @@ export class ReorderList {
   private readonly keyed = new WeakSet<Gtk.Widget>()
   // Per handle: grab at rest, grabbing while its item is lifted.
   private readonly grips = new WeakMap<Gtk.Widget, (held: boolean) => void>()
-  private readonly placeholder = new Gtk.Box({ css_classes: ["sid-drop-placeholder"] })
+  private readonly placeholder = new Gtk.Box({ css_classes: ["whismur-drop-placeholder"] })
   private readonly denied = new Gtk.Label({
-    css_classes: ["sid-drop-denied"],
+    css_classes: ["whismur-drop-denied"],
     wrap: true,
     justify: Gtk.Justification.CENTER,
   })

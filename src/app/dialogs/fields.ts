@@ -21,8 +21,12 @@ const hintOf = (text: string): Gtk.Label => wrapped(text, ["field-hint"])
 
 // TextField from Doop: label on top, hint below; state=error paints border and hint pink and says what to do.
 export class TextField {
-  readonly root = vbox(["sid-field"], 6)
-  readonly entry = new Gtk.Entry({ css_classes: ["sid-entry"], activates_default: false, max_length: MAX_NAME_LENGTH })
+  readonly root = vbox(["whismur-field"], 6)
+  readonly entry = new Gtk.Entry({
+    css_classes: ["whismur-entry"],
+    activates_default: false,
+    max_length: MAX_NAME_LENGTH,
+  })
   private readonly hint: Gtk.Label
 
   constructor(label: string, value: string, hint: string, placeholder = "") {
@@ -58,7 +62,7 @@ export type Choice = {
 
 // Select from Doop: a button that shows the chosen value; the list opens in the popup layer under it.
 export class SelectField {
-  readonly root = vbox(["sid-field"], 6)
+  readonly root = vbox(["whismur-field"], 6)
   readonly button: Gtk.Button
   private readonly valueLabel = clipped("", ["select-value"])
   private readonly hint: Gtk.Label
@@ -77,7 +81,7 @@ export class SelectField {
     this.valueLabel.set_hexpand(true)
     row.append(this.valueLabel)
     row.append(icon("chevron"))
-    this.button = clickable(new Gtk.Button({ child: row, css_classes: ["sid-select"], focus_on_click: false }))
+    this.button = clickable(new Gtk.Button({ child: row, css_classes: ["whismur-select"], focus_on_click: false }))
     this.button.update_property([Gtk.AccessibleProperty.LABEL], [label])
     this.button.connect("clicked", () => this.openList())
     this.root.append(labelOf(label))
@@ -141,7 +145,7 @@ export class SelectField {
 
 // Stepper from Doop: a number with − and +, same label, hint and states as TextField.
 export class Stepper {
-  readonly root = vbox(["sid-field"], 6)
+  readonly root = vbox(["whismur-field"], 6)
   readonly entry = new Gtk.Entry({ css_classes: ["stepper-entry"], width_chars: 5, xalign: 1, max_width_chars: 5 })
   private readonly hint: Gtk.Label
   private readonly row = hbox(["stepper-row"])
@@ -215,8 +219,8 @@ export class Stepper {
 
 // Toggle from Doop: label, a sentence of explanation and the switch on the right (immediate effect).
 export class ToggleRow {
-  readonly root = hbox(["sid-toggle"], 16)
-  readonly switch = clickable(new Gtk.Switch({ valign: Gtk.Align.CENTER, css_classes: ["sid-switch"] }))
+  readonly root = hbox(["whismur-toggle"], 16)
+  readonly switch = clickable(new Gtk.Switch({ valign: Gtk.Align.CENTER, css_classes: ["whismur-switch"] }))
   private readonly label: Gtk.Label
   private readonly hint: Gtk.Label
   private silent = false

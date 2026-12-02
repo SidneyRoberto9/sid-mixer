@@ -1,11 +1,11 @@
 [Unit]
-Description=sid-mixer audio routing daemon
+Description=whismur audio routing daemon
 PartOf=graphical-session.target
 After=pipewire.service wireplumber.service
 
 [Service]
 # install.sh writes the absolute path of gjs and of the install directory into the placeholders below.
-ExecStart=@GJS@ -m "@SID_MIXER_DIR@/src/daemon/main.js"
+ExecStart=@GJS@ -m "@WHISMUR_DIR@/src/daemon/main.js"
 Restart=on-failure
 RestartSec=2
 # SIGTERM goes to the daemon only. With the default control-group mode it also hit pw-dump and the loopbacks at

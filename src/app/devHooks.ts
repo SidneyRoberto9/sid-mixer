@@ -302,13 +302,13 @@ export const runDev = (args: string[], open: (options: WindowOptions) => MixerWi
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500 + flags.delay, () => {
       try {
         savePng(mixer.window, target)
-        print(`sid-mixer: wrote ${target}`)
+        print(`whismur: wrote ${target}`)
       } catch (error) {
         // The very first frame can still be unrealised on a cold start: retry a few times.
         if (++attempts < 20) {
           return GLib.SOURCE_CONTINUE
         }
-        printerr(`sid-mixer: screenshot failed: ${String(error)}`)
+        printerr(`whismur: screenshot failed: ${String(error)}`)
       }
       quit()
 

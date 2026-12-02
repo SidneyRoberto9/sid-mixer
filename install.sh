@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Installs sid-mixer for the current user. No root needed. Safe to run again: it replaces
+# Installs whismur for the current user. No root needed. Safe to run again: it replaces
 # what an earlier run installed. Undo with ./uninstall.sh.
 set -euo pipefail
 
-UUID="sid-mixer@sidneyroberto9.github.io"
-APP_ID="io.github.sidneyroberto9.SidMixer"
-UNIT="sid-mixerd.service"
+UUID="whismur@sidneyroberto9.github.io"
+APP_ID="io.github.sidneyroberto9.Whismur"
+UNIT="whismurd.service"
 
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-APP_DIR="$DATA_HOME/sid-mixer"
+APP_DIR="$DATA_HOME/whismur"
 EXT_DIR="$DATA_HOME/gnome-shell/extensions/$UUID"
 DESKTOP_FILE="$DATA_HOME/applications/$APP_ID.desktop"
 ICON_FILE="$DATA_HOME/icons/hicolor/scalable/apps/$APP_ID.svg"
@@ -46,7 +46,7 @@ need pw-metadata "$PW_HINT"
 need pw-play "$PW_HINT"
 need wpctl "Install WirePlumber (package wireplumber)."
 need gst-inspect-1.0 "Install the GStreamer tools (package gstreamer1.0-tools on Debian/Ubuntu/Zorin, gstreamer1 on Fedora)."
-need systemctl "sid-mixer runs as a systemd user service."
+need systemctl "whismur runs as a systemd user service."
 
 shell_major=""
 if command -v gnome-shell >/dev/null 2>&1; then
@@ -72,7 +72,7 @@ if command -v systemctl >/dev/null 2>&1 && ! systemctl --user show-environment >
 fi
 
 if ((${#problems[@]} > 0)); then
-  printf 'error: sid-mixer cannot be installed yet:\n' >&2
+  printf 'error: whismur cannot be installed yet:\n' >&2
   printf '  - %s\n' "${problems[@]}" >&2
   exit 1
 fi
@@ -106,7 +106,7 @@ if [[ -d src ]]; then
 elif [[ -d dist ]]; then
   say "Using the prebuilt dist/"
 else
-  die "Neither src/ nor dist/ found. Run this script from a checkout or a release tarball of sid-mixer."
+  die "Neither src/ nor dist/ found. Run this script from a checkout or a release tarball of whismur."
 fi
 
 for f in src/daemon/main.js src/app/main.js src/extension/extension.js src/extension/metadata.json \
@@ -150,7 +150,7 @@ say "Installing the launcher and icon"
 mkdir -p "$(dirname "$DESKTOP_FILE")"
 # .desktop Exec does not expand %h or ~, so the absolute install path is written in here.
 while IFS= read -r line || [[ -n $line ]]; do
-  printf '%s\n' "${line//@SID_MIXER_DIR@/"$APP_DIR"}"
+  printf '%s\n' "${line//@WHISMUR_DIR@/"$APP_DIR"}"
 done <"dist/data/$APP_ID.desktop" >"$DESKTOP_FILE"
 install -Dm644 "dist/data/icons/$APP_ID.svg" "$ICON_FILE"
 
@@ -164,7 +164,7 @@ fi
 mkdir -p "$(dirname "$UNIT_FILE")"
 while IFS= read -r line || [[ -n $line ]]; do
   line=${line//@GJS@/"${gjs_path//%/%%}"}
-  printf '%s\n' "${line//@SID_MIXER_DIR@/"${APP_DIR//%/%%}"}"
+  printf '%s\n' "${line//@WHISMUR_DIR@/"${APP_DIR//%/%%}"}"
 done <"dist/data/$UNIT" >"$UNIT_FILE"
 chmod 644 "$UNIT_FILE"
 was_active=0
@@ -181,7 +181,7 @@ else
   systemctl --user start "$UNIT"
 fi
 if ! systemctl --user is-active --quiet "$UNIT"; then
-  warn "$UNIT is not running. See: journalctl --user -u sid-mixerd -n 100"
+  warn "$UNIT is not running. See: journalctl --user -u whismurd -n 100"
 fi
 
 say "Enabling the GNOME Shell extension"
@@ -198,4 +198,4 @@ else
   warn "GNOME Shell has not loaded the extension yet. On Wayland, log out and back in once, then run: gnome-extensions enable $UUID"
 fi
 
-say "Done. Open sid-mixer from the app grid, or click its icon in the top bar."
+say "Done. Open whismur from the app grid, or click its icon in the top bar."

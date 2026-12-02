@@ -1,12 +1,12 @@
-export const BUS_NAME = "io.github.sidneyroberto9.SidMixer"
-export const OBJECT_PATH = "/io/github/sidneyroberto9/SidMixer"
+export const BUS_NAME = "io.github.sidneyroberto9.Whismur"
+export const OBJECT_PATH = "/io/github/sidneyroberto9/Whismur"
 export const INTERFACE = BUS_NAME
 export const APP_ID = BUS_NAME
-export const NODE_PREFIX = "sid-mixer."
+export const NODE_PREFIX = "whismur."
 // application.name of the level-meter streams the daemon opens; they must never count as an app using a device.
-export const METER_APP_NAME = "sid-mixer meter"
+export const METER_APP_NAME = "whismur meter"
 // application.name of the test beep (pw-play) the daemon starts into each bus sink: not an app, and its links are kept.
-export const BEEP_APP_NAME = "sid-mixer beep"
+export const BEEP_APP_NAME = "whismur beep"
 
 export type NodeKind = "hw-sink" | "hw-source" | "app-stream" | "sid" | "other"
 export type BluetoothProfile = "a2dp" | "hfp"
@@ -183,7 +183,7 @@ export type State = {
   gnomeOutputName: string | null
   // node.name of that device; what FirstRunSetup takes. Null when it is not a present output.
   gnomeOutputPwName: string | null
-  // The microphone GNOME records from: the default source, or while sid-mixer holds it, the one it took over from.
+  // The microphone GNOME records from: the default source, or while whismur holds it, the one it took over from.
   // Null when that device is not a present input.
   gnomeInputName: string | null
   gnomeInputPwName: string | null

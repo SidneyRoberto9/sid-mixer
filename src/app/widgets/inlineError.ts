@@ -13,7 +13,7 @@ export class InlineError {
     this.root = new Gtk.Box({
       orientation: Gtk.Orientation.HORIZONTAL,
       spacing: 8,
-      css_classes: ["sid-inline-error"],
+      css_classes: ["whismur-inline-error"],
       accessible_role: Gtk.AccessibleRole.ALERT,
     })
     const glyph = icon("alert")

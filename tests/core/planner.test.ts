@@ -65,15 +65,15 @@ const fakeLink = (id: number, outPort: number, inPort: number) => ({
 
 const STEREO = ["FL", "FR"]
 const SID_NODES: Fake[] = [
-  { id: 200, name: "sid-mixer.system", mediaClass: "Audio/Sink", in: STEREO },
-  { id: 201, name: "sid-mixer.system.out", mediaClass: "Stream/Output/Audio", out: STEREO },
-  { id: 210, name: "sid-mixer.A1", mediaClass: "Audio/Sink", in: STEREO },
-  { id: 211, name: "sid-mixer.A1.out", mediaClass: "Stream/Output/Audio", out: STEREO },
-  { id: 220, name: "sid-mixer.B2", mediaClass: "Audio/Sink", in: STEREO },
-  { id: 221, name: "sid-mixer.B2.out", mediaClass: "Audio/Source", out: STEREO },
-  { id: 230, name: "sid-mixer.B3", mediaClass: "Audio/Sink", in: ["MONO"] },
-  { id: 250, name: "sid-mixer.A2", mediaClass: "Audio/Sink", in: STEREO },
-  { id: 251, name: "sid-mixer.A2.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  { id: 200, name: "whismur.system", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 201, name: "whismur.system.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  { id: 210, name: "whismur.A1", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 211, name: "whismur.A1.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+  { id: 220, name: "whismur.B2", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 221, name: "whismur.B2.out", mediaClass: "Audio/Source", out: STEREO },
+  { id: 230, name: "whismur.B3", mediaClass: "Audio/Sink", in: ["MONO"] },
+  { id: 250, name: "whismur.A2", mediaClass: "Audio/Sink", in: STEREO },
+  { id: 251, name: "whismur.A2.out", mediaClass: "Stream/Output/Audio", out: STEREO },
 ]
 
 const graphWith = (nodes: Fake[], links: object[] = []) => parseGraph([...dump, ...nodes.flatMap(fakeNode), ...links])
@@ -140,7 +140,7 @@ test("planLinks routes an app source from every stream of that app", () => {
 
 test("planLinks adds nothing for a route to a bus whose device is absent", () => {
   const offline = hardware("A3", "bluez_output.AA_BB_CC_DD_EE_FF.1")
-  const nodes: Fake[] = [...SID_NODES, { id: 260, name: "sid-mixer.A3", mediaClass: "Audio/Sink", in: STEREO }]
+  const nodes: Fake[] = [...SID_NODES, { id: 260, name: "whismur.A3", mediaClass: "Audio/Sink", in: STEREO }]
   const plan = planLinks(graphWith(nodes), cfgWith({ system: { A3: true } }, [...BUSES, offline]))
   assert.deepEqual(plan.add, [])
 })
@@ -165,7 +165,7 @@ test("planLinks removes stale bus links and unlinks a routed app from the system
   assert.deepEqual([...plan.remove].sort(), [900, 901])
 })
 
-test("planLinks never removes a link that does not end in a sid-mixer sink", () => {
+test("planLinks never removes a link that does not end in a whismur sink", () => {
   const graph = graphWith(SID_NODES, BUSY_LINKS)
   const plan = planLinks(graph, cfgWith({ [CHROME]: { A1: true } }))
   for (const untouched of [86, 83, 902, 903]) {
@@ -179,8 +179,8 @@ test("planLinks leaves an app with no routes on the system sink", () => {
   assert.ok(!plan.remove.includes(900))
 })
 
-// Chrome (node 85, ports 82 FL / 84 FR) in the real dump is linked to the EDIFIER and sid-mixer is not the default.
-// These graphs drop those two links and make sid-mixer.system GNOME's default sink, as when the app runs through it.
+// Chrome (node 85, ports 82 FL / 84 FR) in the real dump is linked to the EDIFIER and whismur is not the default.
+// These graphs drop those two links and make whismur.system GNOME's default sink, as when the app runs through it.
 const CHROME_LINKS = [83, 86]
 const asSidDefault = (o: object): object => {
   const meta = o as { type: string; props?: Record<string, unknown>; metadata?: { key: string }[] }
@@ -188,7 +188,7 @@ const asSidDefault = (o: object): object => {
     return o
   }
   const metadata = (meta.metadata ?? []).map((e) =>
-    e.key === "default.audio.sink" ? { ...e, value: { name: "sid-mixer.system" } } : e
+    e.key === "default.audio.sink" ? { ...e, value: { name: "whismur.system" } } : e
   )
   return { ...meta, metadata }
 }
@@ -229,7 +229,7 @@ test("planLinks does not put an app on the system sink while it is routed or alr
   assert.deepEqual(planLinks(parseGraph(dump), cfgWith({})).add, [])
 })
 
-test("planLinks leaves an unlinked app alone while sid-mixer is not GNOME's default output", () => {
+test("planLinks leaves an unlinked app alone while whismur is not GNOME's default output", () => {
   assert.deepEqual(planLinks(sidDefaultGraph([], false), cfgWith({})).add, [])
 })
 
@@ -260,17 +260,17 @@ test("planReconcile does not create a hardware bus while its device is absent", 
   assert.deepEqual(plan.createBuses, [])
 })
 
-test("planReconcile destroys the higher id of duplicated sid-mixer nodes, once", () => {
-  const twin: Fake = { id: 300, name: "sid-mixer.A1", mediaClass: "Audio/Sink", in: STEREO }
+test("planReconcile destroys the higher id of duplicated whismur nodes, once", () => {
+  const twin: Fake = { id: 300, name: "whismur.A1", mediaClass: "Audio/Sink", in: STEREO }
   const plan = planReconcile(graphWith([...SID_NODES, twin]), cfgWith({}))
   assert.deepEqual(plan.destroyNodes, [300])
   assert.deepEqual(plan.createBuses, [])
 })
 
-test("planReconcile destroys sid-mixer nodes that match no bus and keeps the system pair", () => {
+test("planReconcile destroys whismur nodes that match no bus and keeps the system pair", () => {
   const stale: Fake[] = [
-    { id: 310, name: "sid-mixer.A7", mediaClass: "Audio/Sink", in: STEREO },
-    { id: 311, name: "sid-mixer.A7.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+    { id: 310, name: "whismur.A7", mediaClass: "Audio/Sink", in: STEREO },
+    { id: 311, name: "whismur.A7.out", mediaClass: "Stream/Output/Audio", out: STEREO },
   ]
   const plan = planReconcile(graphWith([...SID_NODES, ...stale]), cfgWith({}))
   assert.deepEqual(plan.destroyNodes, [310, 311])
@@ -299,8 +299,8 @@ test("planReconcile restarts a bus whose device changed", () => {
 test("planReconcile does not restart a bus while its device is still absent", () => {
   const gone = hardware("A3", "bluez_output.AA_BB_CC_DD_EE_FF.1")
   const nodes: Fake[] = [
-    { id: 320, name: "sid-mixer.A3", mediaClass: "Audio/Sink", in: STEREO },
-    { id: 321, name: "sid-mixer.A3.out", mediaClass: "Stream/Output/Audio", out: STEREO },
+    { id: 320, name: "whismur.A3", mediaClass: "Audio/Sink", in: STEREO },
+    { id: 321, name: "whismur.A3.out", mediaClass: "Stream/Output/Audio", out: STEREO },
   ]
   const plan = planReconcile(graphWith(nodes), cfgWith({}, [gone]))
   assert.deepEqual(plan.restartBuses, [])
@@ -344,7 +344,7 @@ const TAP: Fake = {
   name: "pw-tap",
   mediaClass: "Stream/Input/Audio",
   in: STEREO,
-  props: { "application.name": "sid-mixer meter" },
+  props: { "application.name": "whismur meter" },
 }
 const CHROME_TAPPED = [fakeLink(950, 82, portId(600, "in", 0)), fakeLink(951, 84, portId(600, "in", 1))]
 const withTap = (links: object[]) =>
@@ -406,7 +406,7 @@ test("planLinks still moves an app off the system sink when one of its routes re
   assert.deepEqual([...planLinks(sidDefaultGraph(onSystem), cfg).remove].sort(), [900, 903])
 })
 
-test("planLinks cuts every unplanned link from a sid-mixer output into a sid-mixer input", () => {
+test("planLinks cuts every unplanned link from a whismur output into a whismur input", () => {
   const loops = [
     fakeLink(960, portId(211, "out", 0), portId(200, "in", 0)),
     fakeLink(961, portId(221, "out", 0), portId(210, "in", 0)),
@@ -420,17 +420,17 @@ test("planLinks cuts every unplanned link from a sid-mixer output into a sid-mix
 })
 
 test("beepTargets lists the sink of every connected hardware bus and nothing else", () => {
-  assert.deepEqual(beepTargets(graphWith(SID_NODES), cfgWith({})), ["sid-mixer.A1", "sid-mixer.A2"])
+  assert.deepEqual(beepTargets(graphWith(SID_NODES), cfgWith({})), ["whismur.A1", "whismur.A2"])
   const withOffline = cfgWith({}, [...BUSES, OFFLINE])
-  assert.deepEqual(beepTargets(graphWith(SID_NODES), withOffline), ["sid-mixer.A1", "sid-mixer.A2"])
+  assert.deepEqual(beepTargets(graphWith(SID_NODES), withOffline), ["whismur.A1", "whismur.A2"])
   const noA1Sink = SID_NODES.filter((n) => n.id !== 210)
-  assert.deepEqual(beepTargets(graphWith(noA1Sink), cfgWith({})), ["sid-mixer.A2"])
+  assert.deepEqual(beepTargets(graphWith(noA1Sink), cfgWith({})), ["whismur.A2"])
   assert.deepEqual(beepTargets(graphWith(SID_NODES), cfgWith({}, [virtual("B2")])), [])
 })
 
 const systemNode = (volume: number, mute: boolean): Fake => ({
   id: 200,
-  name: "sid-mixer.system",
+  name: "whismur.system",
   mediaClass: "Audio/Sink",
   in: STEREO,
   params: { Props: [{ channelVolumes: [volume, volume], mute }] },

@@ -8,7 +8,7 @@
  * JetBrains Mono's "normal" line at about 1.15 em, so 0.87 is also the default for the whole window.
  */
 
-window.sid-window {
+window.whismur-window {
   background-color: @ground;
   color: @ink;
   font-family: "JetBrains Mono", "JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace;
@@ -17,10 +17,10 @@ window.sid-window {
   border-radius: 12px;
 }
 
-.sid-window tooltip { opacity: 0; }
+.whismur-window tooltip { opacity: 0; }
 
 /* ---- header ---------------------------------------------------------------------------------------------- */
-.sid-header {
+.whismur-header {
   min-height: 47px;
   padding: 0 8px 0 20px;
   background-color: @surface;
@@ -30,11 +30,11 @@ window.sid-window {
 .header-status { font-size: 12px; color: @ink-dim; }
 .header-actions { margin-left: 12px; }
 
-.sid-banner { padding: 12px; }
-.sid-main { background-color: @ground; }
+.whismur-banner { padding: 12px; }
+.whismur-main { background-color: @ground; }
 
 /* ---- icon button (32x32, no border) ----------------------------------------------------------------------- */
-button.sid-icon-button {
+button.whismur-icon-button {
   all: unset;
   min-width: 32px;
   min-height: 32px;
@@ -42,18 +42,18 @@ button.sid-icon-button {
   color: @ink-dim;
   transition: background-color 120ms, color 120ms;
 }
-button.sid-icon-button:hover { background-color: @surface-2; color: @ink; }
-button.sid-icon-button:active { background-color: @line; }
-button.sid-icon-button:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
-button.sid-icon-button.mute { background-color: @danger; color: @on-accent; }
-button.sid-icon-button.mute:hover { background-color: @danger; opacity: 0.88; }
-button.sid-icon-button:disabled { color: @ink-faint; background-color: transparent; }
-button.sid-icon-button.loading:disabled { color: @ink-faint; }
+button.whismur-icon-button:hover { background-color: @surface-2; color: @ink; }
+button.whismur-icon-button:active { background-color: @line; }
+button.whismur-icon-button:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
+button.whismur-icon-button.mute { background-color: @danger; color: @on-accent; }
+button.whismur-icon-button.mute:hover { background-color: @danger; opacity: 0.88; }
+button.whismur-icon-button:disabled { color: @ink-faint; background-color: transparent; }
+button.whismur-icon-button.loading:disabled { color: @ink-faint; }
 spinner { color: @accent; min-width: 12px; min-height: 12px; }
-.sid-icon { -gtk-icon-size: 16px; }
+.whismur-icon { -gtk-icon-size: 16px; }
 
 /* ---- button (primary / secondary / ghost / danger) -------------------------------------------------------- */
-button.sid-button {
+button.whismur-button {
   all: unset;
   min-height: 30px;
   padding: 0 14px;
@@ -63,27 +63,27 @@ button.sid-button {
   font-size: 13px;
   transition: background-color 120ms, border-color 120ms;
 }
-button.sid-button:hover { border-color: @line-hover; }
-button.sid-button:active { background-color: @surface-2; }
-button.sid-button:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
-button.sid-button.primary { background-color: @accent; border-color: @accent; color: @on-accent; }
-button.sid-button.primary:hover { background-color: @accent-hover; border-color: @accent-hover; }
-button.sid-button.primary:focus-visible { outline-color: @ink; }
-button.sid-button.danger { background-color: @danger; border-color: @danger; color: @on-accent; }
-button.sid-button.danger:hover { opacity: 0.88; }
-button.sid-button.danger:focus-visible { outline-color: @ink; }
-button.sid-button.ghost { border-color: transparent; color: @ink-dim; }
-button.sid-button.ghost:hover { background-color: @surface-2; color: @ink; }
-button.sid-button:disabled { background-color: @surface-2; border-color: @surface-2; color: @ink-faint; }
-button.sid-button.ghost:disabled { background-color: transparent; border-color: transparent; }
-button.sid-button.loading label { opacity: 0; }
-button.sid-button.primary.loading:disabled { background-color: @accent; border-color: @accent; }
-button.sid-button.danger.loading:disabled { background-color: @danger; border-color: @danger; }
-button.sid-button.primary spinner, button.sid-button.danger spinner { color: @on-accent; }
-button.sid-button.secondary spinner, button.sid-button.ghost spinner { color: @ink; }
+button.whismur-button:hover { border-color: @line-hover; }
+button.whismur-button:active { background-color: @surface-2; }
+button.whismur-button:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
+button.whismur-button.primary { background-color: @accent; border-color: @accent; color: @on-accent; }
+button.whismur-button.primary:hover { background-color: @accent-hover; border-color: @accent-hover; }
+button.whismur-button.primary:focus-visible { outline-color: @ink; }
+button.whismur-button.danger { background-color: @danger; border-color: @danger; color: @on-accent; }
+button.whismur-button.danger:hover { opacity: 0.88; }
+button.whismur-button.danger:focus-visible { outline-color: @ink; }
+button.whismur-button.ghost { border-color: transparent; color: @ink-dim; }
+button.whismur-button.ghost:hover { background-color: @surface-2; color: @ink; }
+button.whismur-button:disabled { background-color: @surface-2; border-color: @surface-2; color: @ink-faint; }
+button.whismur-button.ghost:disabled { background-color: transparent; border-color: transparent; }
+button.whismur-button.loading label { opacity: 0; }
+button.whismur-button.primary.loading:disabled { background-color: @accent; border-color: @accent; }
+button.whismur-button.danger.loading:disabled { background-color: @danger; border-color: @danger; }
+button.whismur-button.primary spinner, button.whismur-button.danger spinner { color: @on-accent; }
+button.whismur-button.secondary spinner, button.whismur-button.ghost spinner { color: @ink; }
 
 /* ---- route toggle ----------------------------------------------------------------------------------------- */
-button.sid-route {
+button.whismur-route {
   all: unset;
   min-width: 24px;
   min-height: 30px;
@@ -94,30 +94,30 @@ button.sid-route {
   font-size: 13px;
   transition: background-color 120ms, border-color 120ms, color 120ms;
 }
-button.sid-route:hover { border-color: @line-hover; color: @ink; }
-button.sid-route:active { background-color: @surface-2; }
-button.sid-route:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
-button.sid-route.on { background-color: @accent-soft; border-color: @accent; color: @accent; }
-button.sid-route.on:hover { border-color: @accent-hover; color: @accent-hover; }
-button.sid-route.on:focus-visible { outline-color: @ink; }
-button.sid-route.disabled { border-style: dashed; color: @ink-faint; }
-button.sid-route.loading label { opacity: 0; }
-button.sid-route.loading:disabled { color: @ink-dim; }
-button.sid-route.loading.on:disabled { background-color: @accent-soft; border-color: @accent; }
+button.whismur-route:hover { border-color: @line-hover; color: @ink; }
+button.whismur-route:active { background-color: @surface-2; }
+button.whismur-route:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
+button.whismur-route.on { background-color: @accent-soft; border-color: @accent; color: @accent; }
+button.whismur-route.on:hover { border-color: @accent-hover; color: @accent-hover; }
+button.whismur-route.on:focus-visible { outline-color: @ink; }
+button.whismur-route.disabled { border-style: dashed; color: @ink-faint; }
+button.whismur-route.loading label { opacity: 0; }
+button.whismur-route.loading:disabled { color: @ink-dim; }
+button.whismur-route.loading.on:disabled { background-color: @accent-soft; border-color: @accent; }
 
 /* ---- strip ------------------------------------------------------------------------------------------------ */
-.sid-strip {
+.whismur-strip {
   padding: 12px 11px;
   background-color: @surface;
   border: 1px solid @line;
   border-radius: 12px;
   transition: border-color 120ms, box-shadow 120ms;
 }
-.sid-strip:hover { border-color: @line-hover; }
-.sid-strip.selected { border-color: @accent; }
+.whismur-strip:hover { border-color: @line-hover; }
+.whismur-strip.selected { border-color: @accent; }
 .strip-header { color: @ink-dim; min-height: 22px; }
 .strip-tag { font-size: 12px; color: @ink-dim; border: 1px solid @line; border-radius: 6px; padding: 0 6px; line-height: 1.06; }
-.sid-badge {
+.whismur-badge {
   font-size: 12px;
   color: @accent;
   background-color: @accent-soft;
@@ -130,13 +130,13 @@ button.sid-route.loading.on:disabled { background-color: @accent-soft; border-co
 .strip-detail { font-size: 12px; color: @ink-dim; }
 .strip-off { font-size: 12px; color: @danger; }
 .strip-routes { border-top: 1px solid @line; padding-top: 12px; }
-.strip-routes .sid-inline-error { margin-top: 4px; }
+.strip-routes .whismur-inline-error { margin-top: 4px; }
 .strip-note { font-size: 12px; color: @ink-faint; line-height: 1.06; }
-.sid-strip.muted .strip-fader { opacity: 0.4; }
-.sid-strip.disconnected .strip-name { color: @ink-faint; }
-.sid-strip.disconnected .strip-fader, .sid-strip.disconnected .strip-routes { opacity: 0.3; }
-.sid-strip.lifted, .sid-bus-row.lifted { border-color: @accent; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
-.sid-bus-row.lifted { border: 1px solid @accent; padding: 11px 15px 12px 15px; }
+.whismur-strip.muted .strip-fader { opacity: 0.4; }
+.whismur-strip.disconnected .strip-name { color: @ink-faint; }
+.whismur-strip.disconnected .strip-fader, .whismur-strip.disconnected .strip-routes { opacity: 0.3; }
+.whismur-strip.lifted, .whismur-bus-row.lifted { border-color: @accent; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.whismur-bus-row.lifted { border: 1px solid @accent; padding: 11px 15px 12px 15px; }
 
 /* ---- fader and meter ------------------------------------------------------------------------------------- */
 .fader-bar { background-color: @surface-2; border-radius: 3px; }
@@ -151,21 +151,21 @@ button.sid-route.loading.on:disabled { background-color: @accent-soft; border-co
   border-radius: 6px;
   transition: box-shadow 120ms, background-color 120ms;
 }
-.sid-fader.vertical .fader-thumb { background-size: 16px 2px; }
-.sid-fader.horizontal .fader-thumb { background-size: 2px 8px; }
+.whismur-fader.vertical .fader-thumb { background-size: 16px 2px; }
+.whismur-fader.horizontal .fader-thumb { background-size: 2px 8px; }
 .fader-thumb:hover { box-shadow: 0 0 0 2px @line-hover; }
 .fader-thumb.active { background-color: @accent; }
 .fader-track:focus-visible .fader-thumb { outline: 2px solid @accent; outline-offset: 2px; }
 .fader-readout { font-size: 13px; font-feature-settings: "tnum"; color: @ink; }
-.sid-fader.disabled .fader-thumb { background-color: @ink-faint; }
-.sid-fader.disabled .fader-boost { background-color: @line; }
-.sid-fader.disabled .fader-readout { color: @ink-faint; }
+.whismur-fader.disabled .fader-thumb { background-color: @ink-faint; }
+.whismur-fader.disabled .fader-boost { background-color: @line; }
+.whismur-fader.disabled .fader-readout { color: @ink-faint; }
 
-progressbar.sid-meter-bar { all: unset; }
-progressbar.sid-meter-bar trough { all: unset; background-color: @surface-2; border-radius: 3px; }
-progressbar.sid-meter-bar progress { all: unset; border-radius: 3px; }
-.sid-meter.vertical progressbar trough { min-width: 5px; min-height: 280px; }
-.sid-meter.vertical progressbar progress {
+progressbar.whismur-meter-bar { all: unset; }
+progressbar.whismur-meter-bar trough { all: unset; background-color: @surface-2; border-radius: 3px; }
+progressbar.whismur-meter-bar progress { all: unset; border-radius: 3px; }
+.whismur-meter.vertical progressbar trough { min-width: 5px; min-height: 280px; }
+.whismur-meter.vertical progressbar progress {
   min-width: 5px;
   min-height: 0;
   background-image: linear-gradient(to top, @ok 0, @ok 78%, @warn 78%, @warn 94%, @danger 94%, @danger 100%);
@@ -173,8 +173,8 @@ progressbar.sid-meter-bar progress { all: unset; border-radius: 3px; }
   background-position: left bottom;
   background-repeat: no-repeat;
 }
-.sid-meter.horizontal progressbar trough { min-height: 3px; min-width: 120px; }
-.sid-meter.horizontal progressbar progress {
+.whismur-meter.horizontal progressbar trough { min-height: 3px; min-width: 120px; }
+.whismur-meter.horizontal progressbar progress {
   min-height: 3px;
   min-width: 0;
   background-image: linear-gradient(to right, @ok 0, @ok 78%, @warn 78%, @warn 94%, @danger 94%, @danger 100%);
@@ -182,19 +182,19 @@ progressbar.sid-meter-bar progress { all: unset; border-radius: 3px; }
   background-position: left top;
   background-repeat: no-repeat;
 }
-.sid-fader.disabled .sid-meter { opacity: 0.3; }
+.whismur-fader.disabled .whismur-meter { opacity: 0.3; }
 
 /* ---- groups and scrolling -------------------------------------------------------------------------------- */
-.sid-groups { padding: 19px 20px 0 20px; }
+.whismur-groups { padding: 19px 20px 0 20px; }
 .group-label { font-size: 12px; color: @ink-dim; letter-spacing: 0.24px; }
 .group-divider { min-width: 1px; background-color: @line; }
-.sid-strips-scroller, .sid-strips-scroller viewport { background-color: transparent; }
-.sid-strips-scroller scrollbar { background: none; border: none; padding: 0; }
-.sid-strips-scroller scrollbar.vertical { margin: 0 4px 0 0; }
-.sid-strips-scroller scrollbar trough { background-color: @surface-2; border: none; border-radius: 3px; min-width: 4px; }
-.sid-strips-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 3px; min-width: 4px; margin: 0; }
+.whismur-strips-scroller, .whismur-strips-scroller viewport { background-color: transparent; }
+.whismur-strips-scroller scrollbar { background: none; border: none; padding: 0; }
+.whismur-strips-scroller scrollbar.vertical { margin: 0 4px 0 0; }
+.whismur-strips-scroller scrollbar trough { background-color: @surface-2; border: none; border-radius: 3px; min-width: 4px; }
+.whismur-strips-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 3px; min-width: 4px; margin: 0; }
 /* StripScroll: the horizontal bar right under the strips, with how many strips are hidden on each side */
-.sid-strip-scroll { margin: 12px 20px 12px 20px; }
+.whismur-strip-scroll { margin: 12px 20px 12px 20px; }
 .strip-scroll-count { font-size: 12px; color: @ink-dim; }
 scrollbar.strip-scroll-bar { background: none; border: none; padding: 0; }
 scrollbar.strip-scroll-bar trough { background-color: @surface-2; border: none; border-radius: 3px; min-height: 6px; transition: min-height 120ms; }
@@ -203,32 +203,32 @@ scrollbar.strip-scroll-bar slider { background-color: @line-hover; border: none;
 scrollbar.strip-scroll-bar:hover slider { min-height: 8px; }
 scrollbar.strip-scroll-bar slider:hover { background-color: @ink-faint; }
 scrollbar.strip-scroll-bar slider:active { background-color: @ink-dim; }
-.sid-fade { background-image: linear-gradient(to right, transparent, @ground); }
-.sid-drop-placeholder { border: 1px dashed @accent; background-color: @accent-soft; border-radius: 12px; }
-.sid-drop-denied { border: 1px dashed @line; border-radius: 12px; color: @ink-faint; font-size: 12px; padding: 12px; }
+.whismur-fade { background-image: linear-gradient(to right, transparent, @ground); }
+.whismur-drop-placeholder { border: 1px dashed @accent; background-color: @accent-soft; border-radius: 12px; }
+.whismur-drop-denied { border: 1px dashed @line; border-radius: 12px; color: @ink-faint; font-size: 12px; padding: 12px; }
 
 /* ---- sidebar and rail ------------------------------------------------------------------------------------ */
-.sid-sidebar { background-color: @surface; border-left: 1px solid @line; }
-.sid-sidebar.floating { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+.whismur-sidebar { background-color: @surface; border-left: 1px solid @line; }
+.whismur-sidebar.floating { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .sidebar-header { padding: 15px 16px 11px 16px; }
 .sidebar-title { font-size: 15px; font-weight: 600; line-height: 0.87; }
 .sidebar-subtitle { font-size: 12px; color: @ink-dim; line-height: 0.87; }
 .sidebar-hint { padding: 16px; font-size: 12px; color: @ink-dim; line-height: 1.06; }
-.sid-sidebar-scroller, .sid-sidebar-scroller viewport { background-color: transparent; }
-.sid-sidebar-scroller scrollbar { background: none; border: none; padding: 0; margin: 0 2px 0 0; }
-.sid-sidebar-scroller scrollbar trough { background: none; border: none; min-width: 4px; }
-.sid-sidebar-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 3px; min-width: 4px; margin: 0; }
-.sid-bus-list { border-top: 1px solid @line; }
-.sid-bus-row { background-color: @surface; padding: 12px 16px 12px 16px; border-bottom: 1px solid @line; }
+.whismur-sidebar-scroller, .whismur-sidebar-scroller viewport { background-color: transparent; }
+.whismur-sidebar-scroller scrollbar { background: none; border: none; padding: 0; margin: 0 2px 0 0; }
+.whismur-sidebar-scroller scrollbar trough { background: none; border: none; min-width: 4px; }
+.whismur-sidebar-scroller scrollbar slider { background-color: @line-hover; border: none; border-radius: 3px; min-width: 4px; margin: 0; }
+.whismur-bus-list { border-top: 1px solid @line; }
+.whismur-bus-row { background-color: @surface; padding: 12px 16px 12px 16px; border-bottom: 1px solid @line; }
 .bus-name { font-size: 13px; color: @ink; line-height: 0.87; }
 .bus-detail { font-size: 12px; color: @ink-dim; line-height: 0.87; }
-.sid-bus-row.disconnected .bus-name { color: @ink-faint; }
-.sid-bus-row.muted .sid-fader { opacity: 0.4; }
-.sid-side-layer { background-color: transparent; }
+.whismur-bus-row.disconnected .bus-name { color: @ink-faint; }
+.whismur-bus-row.muted .whismur-fader { opacity: 0.4; }
+.whismur-side-layer { background-color: transparent; }
 
-.sid-rail { background-color: @surface; border-left: 1px solid @line; padding: 12px 0; }
+.whismur-rail { background-color: @surface; border-left: 1px solid @line; padding: 12px 0; }
 .rail-divider { min-height: 1px; background-color: @line; margin: 0 12px; }
-button.sid-rail-item {
+button.whismur-rail-item {
   all: unset;
   min-width: 46px;
   min-height: 50px;
@@ -237,12 +237,12 @@ button.sid-rail-item {
   color: @ink;
   font-size: 13px;
 }
-button.sid-rail-item:hover { border-color: @line-hover; }
-button.sid-rail-item:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
-button.sid-rail-item.muted { border-color: @danger; }
-button.sid-rail-item.muted .rail-code { color: @danger; }
-button.sid-rail-item.disconnected { border-style: dashed; }
-button.sid-rail-item.disconnected .rail-code { color: @ink-faint; }
+button.whismur-rail-item:hover { border-color: @line-hover; }
+button.whismur-rail-item:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
+button.whismur-rail-item.muted { border-color: @danger; }
+button.whismur-rail-item.muted .rail-code { color: @danger; }
+button.whismur-rail-item.disconnected { border-style: dashed; }
+button.whismur-rail-item.disconnected .rail-code { color: @ink-faint; }
 .rail-items button { margin: 0 11px; }
 progressbar.rail-vu { all: unset; }
 progressbar.rail-vu trough { all: unset; min-width: 28px; min-height: 3px; border-radius: 3px; background-color: @surface-2; }
@@ -254,19 +254,19 @@ progressbar.rail-vu.hot progress {
 }
 
 /* ---- inline error and empty state ------------------------------------------------------------------------ */
-.sid-inline-error { padding: 7px 9px; border: 1px solid @danger; border-radius: 6px; color: @danger; }
-.sid-inline-error.warn { border-color: @warn; color: @warn; }
+.whismur-inline-error { padding: 7px 9px; border: 1px solid @danger; border-radius: 6px; color: @danger; }
+.whismur-inline-error.warn { border-color: @warn; color: @warn; }
 .inline-error-text { font-size: 12px; line-height: 1.06; color: @ink; }
 
-.sid-empty { padding: 32px 24px; }
+.whismur-empty { padding: 32px 24px; }
 .empty-icon { min-width: 38px; min-height: 38px; border: 1px solid @line; border-radius: 6px; color: @ink-dim; margin-bottom: 8px; }
-.sid-empty.tone-error .empty-icon { color: @danger; border-color: @danger; }
+.whismur-empty.tone-error .empty-icon { color: @danger; border-color: @danger; }
 .empty-title { font-size: 15px; font-weight: 600; }
 .empty-text { font-size: 13px; color: @ink-dim; line-height: 1.06; }
 .empty-actions { margin-top: 12px; }
 
 /* ---- skeleton -------------------------------------------------------------------------------------------- */
-.sid-skeleton { padding: 20px; }
+.whismur-skeleton { padding: 20px; }
 .skeleton-card { background-color: @surface; border: 1px solid @line; border-radius: 12px; padding: 12px; min-width: 136px; }
 
 .skel { background-color: @surface-2; }
@@ -277,7 +277,7 @@ progressbar.rail-vu.hot progress {
 .skel-routes { min-height: 68px; }
 
 /* ---- menu, popup list, tooltip --------------------------------------------------------------------------- */
-.sid-menu {
+.whismur-menu {
   background-color: @surface;
   border: 1px solid @line;
   border-radius: 12px;
@@ -288,7 +288,7 @@ progressbar.rail-vu.hot progress {
 .select-list .menu-title { font-weight: 600; }
 .menu-group { font-size: 12px; color: @ink-dim; padding: 8px 10px 2px 10px; letter-spacing: 0.24px; }
 .menu-separator { min-height: 1px; background-color: @line; margin: 4px 6px; }
-button.sid-menu-item {
+button.whismur-menu-item {
   all: unset;
   min-height: 20px;
   padding: 6px 10px;
@@ -296,17 +296,17 @@ button.sid-menu-item {
   color: @ink;
   font-size: 13px;
 }
-button.sid-menu-item:hover { background-color: @surface-2; }
-button.sid-menu-item:active { background-color: @line; }
-button.sid-menu-item:focus-visible { outline: 2px solid @accent; outline-offset: -2px; }
+button.whismur-menu-item:hover { background-color: @surface-2; }
+button.whismur-menu-item:active { background-color: @line; }
+button.whismur-menu-item:focus-visible { outline: 2px solid @accent; outline-offset: -2px; }
 .menu-icon { color: @ink-dim; }
 .menu-detail { font-size: 12px; color: @ink-dim; }
 .menu-check { color: @accent; }
-button.sid-menu-item.disabled, button.sid-menu-item.disabled .menu-icon { color: @ink-faint; }
-button.sid-menu-item.disabled:hover { background-color: transparent; }
-button.sid-menu-item.danger, button.sid-menu-item.danger .menu-icon { color: @danger; }
+button.whismur-menu-item.disabled, button.whismur-menu-item.disabled .menu-icon { color: @ink-faint; }
+button.whismur-menu-item.disabled:hover { background-color: transparent; }
+button.whismur-menu-item.danger, button.whismur-menu-item.danger .menu-icon { color: @danger; }
 
-.sid-tooltip {
+.whismur-tooltip {
   background-color: @ink;
   color: @ground;
   border-radius: 6px;
@@ -316,8 +316,8 @@ button.sid-menu-item.danger, button.sid-menu-item.danger .menu-icon { color: @da
 .tooltip-text { font-size: 12px; line-height: 1.06; color: @ground; }
 
 /* ---- dialog ---------------------------------------------------------------------------------------------- */
-.sid-scrim { background-color: @scrim; }
-.sid-dialog {
+.whismur-scrim { background-color: @scrim; }
+.whismur-dialog {
   background-color: @surface;
   border: 1px solid @line;
   border-radius: 12px;
@@ -339,10 +339,10 @@ button.sid-menu-item.danger, button.sid-menu-item.danger .menu-icon { color: @da
 /* ---- fields ---------------------------------------------------------------------------------------------- */
 .field-label { font-size: 12px; color: @ink-dim; letter-spacing: 0.24px; }
 .field-hint { font-size: 12px; color: @ink-dim; }
-.sid-field.invalid .field-hint { color: @danger; }
-.sid-field.disabled .field-label { color: @ink-faint; }
+.whismur-field.invalid .field-hint { color: @danger; }
+.whismur-field.disabled .field-label { color: @ink-faint; }
 
-entry.sid-entry {
+entry.whismur-entry {
   all: unset;
   min-height: 34px;
   padding: 0 12px;
@@ -354,14 +354,14 @@ entry.sid-entry {
   caret-color: @ink;
   transition: border-color 120ms;
 }
-entry.sid-entry:hover { border-color: @line-hover; }
-entry.sid-entry:focus-within { border-color: @accent; }
-entry.sid-entry text selection { background-color: @accent-soft; color: @ink; }
-entry.sid-entry text placeholder { color: @ink-faint; }
-.sid-field.invalid entry.sid-entry { border-color: @danger; }
-.sid-field.disabled entry.sid-entry { border-style: dashed; color: @ink-faint; }
+entry.whismur-entry:hover { border-color: @line-hover; }
+entry.whismur-entry:focus-within { border-color: @accent; }
+entry.whismur-entry text selection { background-color: @accent-soft; color: @ink; }
+entry.whismur-entry text placeholder { color: @ink-faint; }
+.whismur-field.invalid entry.whismur-entry { border-color: @danger; }
+.whismur-field.disabled entry.whismur-entry { border-style: dashed; color: @ink-faint; }
 
-button.sid-select {
+button.whismur-select {
   all: unset;
   min-height: 34px;
   padding: 0 10px 0 12px;
@@ -372,15 +372,15 @@ button.sid-select {
   font-size: 13px;
   transition: border-color 120ms;
 }
-button.sid-select:hover { border-color: @line-hover; }
-button.sid-select:focus-visible { border-color: @accent; }
-button.sid-select image { color: @ink-dim; }
-.sid-field.invalid button.sid-select { border-color: @danger; }
-.sid-field.disabled button.sid-select { border-style: dashed; color: @ink-faint; }
+button.whismur-select:hover { border-color: @line-hover; }
+button.whismur-select:focus-visible { border-color: @accent; }
+button.whismur-select image { color: @ink-dim; }
+.whismur-field.invalid button.whismur-select { border-color: @danger; }
+.whismur-field.disabled button.whismur-select { border-style: dashed; color: @ink-faint; }
 
 .stepper-row { border: 1px solid @line; border-radius: 6px; background-color: @ground; min-height: 34px; }
-.sid-field.invalid .stepper-row { border-color: @danger; }
-.sid-field.disabled .stepper-row { border-style: dashed; }
+.whismur-field.invalid .stepper-row { border-color: @danger; }
+.whismur-field.disabled .stepper-row { border-style: dashed; }
 button.stepper-button { all: unset; min-width: 36px; color: @ink-dim; font-size: 15px; }
 button.stepper-button:hover { background-color: @surface-2; color: @ink; }
 button.stepper-button:focus-visible { outline: 2px solid @accent; outline-offset: -2px; }
@@ -391,8 +391,8 @@ entry.stepper-entry:disabled { color: @ink-faint; }
 .stepper-unit { color: @ink-dim; font-size: 13px; }
 
 .toggle-label { font-size: 13px; color: @ink; }
-.sid-toggle.disabled .toggle-label { color: @ink-faint; }
-switch.sid-switch {
+.whismur-toggle.disabled .toggle-label { color: @ink-faint; }
+switch.whismur-switch {
   all: unset;
   min-width: 34px;
   min-height: 18px;
@@ -401,11 +401,11 @@ switch.sid-switch {
   background-color: @surface-2;
   transition: background-color 120ms, border-color 120ms;
 }
-switch.sid-switch:hover { border-color: @ink-dim; }
-switch.sid-switch:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
-switch.sid-switch:checked { background-color: @accent; border-color: @accent; }
-switch.sid-switch:disabled { border-style: dashed; border-color: @line; }
-switch.sid-switch slider {
+switch.whismur-switch:hover { border-color: @ink-dim; }
+switch.whismur-switch:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
+switch.whismur-switch:checked { background-color: @accent; border-color: @accent; }
+switch.whismur-switch:disabled { border-style: dashed; border-color: @line; }
+switch.whismur-switch slider {
   all: unset;
   min-width: 12px;
   min-height: 12px;
@@ -414,5 +414,5 @@ switch.sid-switch slider {
   background-color: @ink-dim;
   transition: background-color 120ms;
 }
-switch.sid-switch:checked slider { background-color: @on-accent; }
-switch.sid-switch:disabled slider { background-color: @ink-faint; }
+switch.whismur-switch:checked slider { background-color: @on-accent; }
+switch.whismur-switch:disabled slider { background-color: @ink-faint; }

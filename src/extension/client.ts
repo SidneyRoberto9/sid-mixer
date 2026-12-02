@@ -3,9 +3,9 @@ import GLib from "gi://GLib"
 import type { Levels, State } from "../core/types.js"
 
 // The extension directory is isolated from src/core, so the contract constants are repeated here
-// (values must match shared/io.github.sidneyroberto9.SidMixer.xml and src/core/types.ts).
-const BUS_NAME = "io.github.sidneyroberto9.SidMixer"
-const OBJECT_PATH = "/io/github/sidneyroberto9/SidMixer"
+// (values must match shared/io.github.sidneyroberto9.Whismur.xml and src/core/types.ts).
+const BUS_NAME = "io.github.sidneyroberto9.Whismur"
+const OBJECT_PATH = "/io/github/sidneyroberto9/Whismur"
 const CALL_TIMEOUT_MS = 3000
 
 export type ClientHandlers = {
@@ -18,7 +18,7 @@ export type ClientHandlers = {
 
 const logError = (message: string): void => {
   // biome-ignore lint/suspicious/noConsole: extensions report failures to the shell journal
-  console.error(`sid-mixer: ${message}`)
+  console.error(`whismur: ${message}`)
 }
 
 const parse = <T>(json: string): T | null => {
@@ -36,7 +36,7 @@ const callFailure = (error: unknown): string => {
     return error.message
   }
 
-  return "Não foi possível falar com o sid-mixerd."
+  return "Não foi possível falar com o Whismurd."
 }
 
 // Anything that is not a version-1 State (an older or newer daemon, a truncated message) is treated as no state.
@@ -56,7 +56,7 @@ const parseState = (json: string): State | null => {
   return null
 }
 
-// Talks to sid-mixerd through a plain Gio.DBusProxy (no introspection XML needed: every call builds its own GVariant).
+// Talks to whismurd through a plain Gio.DBusProxy (no introspection XML needed: every call builds its own GVariant).
 export class MixerClient {
   private proxy: Gio.DBusProxy | null = null
   private cancellable: Gio.Cancellable | null = null

@@ -65,7 +65,7 @@ const parseState = (json: string): State | null => {
 
   if (!warned) {
     warned = true
-    printerr("sid-mixer: ignoring a state that does not match the version 1 contract")
+    printerr("whismur: ignoring a state that does not match the version 1 contract")
   }
 
   return null
@@ -110,7 +110,7 @@ export class MixerClient {
         try {
           this.attach(Gio.DBusProxy.new_for_bus_finish(result))
         } catch (error) {
-          printerr(`sid-mixer: cannot reach the session bus: ${String(error)}`)
+          printerr(`whismur: cannot reach the session bus: ${String(error)}`)
         }
       }) as never
     )
@@ -154,7 +154,7 @@ export class MixerClient {
 
     this.getState()
       .then((state) => this.emitState(state))
-      .catch((error) => printerr(`sid-mixer: GetState failed: ${String(error)}`))
+      .catch((error) => printerr(`whismur: GetState failed: ${String(error)}`))
     if (this.levelsWanted) {
       this.subscribeLevels(true).catch(() => {})
     }
@@ -169,7 +169,7 @@ export class MixerClient {
   private call(method: string, params: GLib.Variant | null): Promise<GLib.Variant> {
     return new Promise((resolve, reject) => {
       if (!this.proxy || this.proxy.get_name_owner() === null) {
-        reject(new Error("O sid-mixerd não está rodando."))
+        reject(new Error("O Whismurd não está rodando."))
 
         return
       }

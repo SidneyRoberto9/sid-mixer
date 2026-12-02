@@ -1,11 +1,11 @@
-# sid-mixer
+# Whismur
 
 Voicemeeter-style audio routing for GNOME, built on PipeWire.
 
-[![CI](https://github.com/SidneyRoberto9/sid-mixer/actions/workflows/ci.yml/badge.svg)](https://github.com/SidneyRoberto9/sid-mixer/actions/workflows/ci.yml)
+[![CI](https://github.com/SidneyRoberto9/whismur/actions/workflows/ci.yml/badge.svg)](https://github.com/SidneyRoberto9/whismur/actions/workflows/ci.yml)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 
-![The sid-mixer window on a GNOME desktop, with the top-bar popover open](docs/screenshots/desktop.png)
+![The Whismur window on a GNOME desktop, with the top-bar popover open](docs/screenshots/desktop.png)
 
 - **Route any app or microphone to any output.** One click per strip: A1, A2 for speakers and headphones, B1, B2 for virtual buses.
 - **Play on several outputs at once.** Bluetooth stays in sync: the delay for the faster output is suggested from the latency PipeWire reports.
@@ -39,12 +39,12 @@ The interface is in Brazilian Portuguese.
 ## Install
 
 ```bash
-git clone https://github.com/SidneyRoberto9/sid-mixer
-cd sid-mixer
+git clone https://github.com/SidneyRoberto9/whismur
+cd whismur
 ./install.sh
 ```
 
-The script installs for your user (no root), builds the project, starts the `sid-mixerd` service and tells you what is missing. On Wayland, log out and back in once so GNOME Shell loads the extension.
+The script installs for your user (no root), builds the project, starts the `whismurd` service and tells you what is missing. On Wayland, log out and back in once so GNOME Shell loads the extension.
 
 ## Requirements
 
@@ -64,7 +64,7 @@ The script installs for your user (no root), builds the project, starts the `sid
 
 ## How it works
 
-`sid-mixerd`, a systemd user service, does all the PipeWire work through the official command-line tools: every bus is a `pw-loopback` sink, every route a `pw-link` link. The mixer window (GTK 4 and libadwaita) and the GNOME Shell extension are thin clients that talk to it over D-Bus. The routing idea comes from Voicemeeter Banana.
+`whismurd`, a systemd user service, does all the PipeWire work through the official command-line tools: every bus is a `pw-loopback` sink, every route a `pw-link` link. The mixer window (GTK 4 and libadwaita) and the GNOME Shell extension are thin clients that talk to it over D-Bus. The routing idea comes from Voicemeeter Banana.
 
 ## Contributing
 

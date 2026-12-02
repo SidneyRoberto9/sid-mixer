@@ -6,10 +6,10 @@ import St from "gi://St"
 import * as Main from "resource:///org/gnome/shell/ui/main.js"
 import type * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js"
 
-// Development hook for README and review screenshots. Inert unless SID_MIXER_SCREENSHOT (a file path) is set in the
+// Development hook for README and review screenshots. Inert unless WHISMUR_SCREENSHOT (a file path) is set in the
 // gnome-shell environment: ~1.5 s after enable it hides the overview, opens the popover, waits 3 s for the meters of a
 // real daemon to get data, saves the top-right corner (panel + popover) to that path with Shell.Screenshot, then closes
-// the popover. With SID_MIXER_SCREENSHOT_STAGE=1 it first waits for an app window (the mixer, started by the caller),
+// the popover. With WHISMUR_SCREENSHOT_STAGE=1 it first waits for an app window (the mixer, started by the caller),
 // moves every window to the top-left and saves the whole screen instead, popover open on top (the README hero).
 const OPEN_DELAY_MS = 1500
 const OVERVIEW_HIDE_MS = 800
@@ -21,7 +21,7 @@ const WINDOW_POLL_TRIES = 100
 const STAGE_WINDOW_X = 24
 const STAGE_WINDOW_Y = 64
 
-// With SID_MIXER_SCREENSHOT_SELECTOR=1 it also clicks the "Microfone principal" row, so the capture shows its list open.
+// With WHISMUR_SCREENSHOT_SELECTOR=1 it also clicks the "Microfone principal" row, so the capture shows its list open.
 const findByClass = (actor: Clutter.Actor, name: string): St.Button | null => {
   if (actor instanceof St.Button && actor.has_style_class_name(name)) {
     return actor
@@ -38,11 +38,11 @@ const findByClass = (actor: Clutter.Actor, name: string): St.Button | null => {
 
 const report = (message: string): void => {
   // biome-ignore lint/suspicious/noConsole: dev-only hook, reports to the shell journal
-  console.log(`sid-mixer devShot: ${message}`)
+  console.log(`whismur devShot: ${message}`)
 }
 
 export const startDevShot = (button: PanelMenu.Button): (() => void) | null => {
-  const path = GLib.getenv("SID_MIXER_SCREENSHOT")
+  const path = GLib.getenv("WHISMUR_SCREENSHOT")
   if (!path) {
     return null
   }
@@ -56,7 +56,7 @@ export const startDevShot = (button: PanelMenu.Button): (() => void) | null => {
     })
   }
 
-  const stage = GLib.getenv("SID_MIXER_SCREENSHOT_STAGE") === "1"
+  const stage = GLib.getenv("WHISMUR_SCREENSHOT_STAGE") === "1"
 
   const capture = (): void => {
     const monitor = Main.layoutManager.primaryMonitor
@@ -88,9 +88,9 @@ export const startDevShot = (button: PanelMenu.Button): (() => void) | null => {
         }
       }
       button.menu.open(false)
-      if (GLib.getenv("SID_MIXER_SCREENSHOT_SELECTOR") === "1") {
+      if (GLib.getenv("WHISMUR_SCREENSHOT_SELECTOR") === "1") {
         wait(OVERVIEW_HIDE_MS, () => {
-          findByClass(button.menu.actor, "sid-mixer-select")?.emit("clicked", 1)
+          findByClass(button.menu.actor, "whismur-select")?.emit("clicked", 1)
           wait(SETTLE_MS, capture)
         })
         return

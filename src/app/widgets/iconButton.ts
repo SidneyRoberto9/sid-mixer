@@ -12,7 +12,9 @@ export class IconButton {
     this.image = icon(name)
     const overlay = new Gtk.Overlay({ child: this.image })
     overlay.add_overlay(this.spinner)
-    this.root = clickable(new Gtk.Button({ child: overlay, css_classes: ["sid-icon-button"], focus_on_click: false }))
+    this.root = clickable(
+      new Gtk.Button({ child: overlay, css_classes: ["whismur-icon-button"], focus_on_click: false })
+    )
     accessibleLabel(this.root, label)
     if (onClick) {
       this.root.connect("clicked", onClick)

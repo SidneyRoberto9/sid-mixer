@@ -9,7 +9,7 @@ const DELAY_MS = 500
 export class TooltipService {
   readonly layer = new Gtk.Fixed({ can_target: false, visible: false })
   private readonly bubble = new Gtk.Box({
-    css_classes: ["sid-tooltip"],
+    css_classes: ["whismur-tooltip"],
     halign: Gtk.Align.START,
     accessible_role: Gtk.AccessibleRole.TOOLTIP,
   })

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Removes everything install.sh installed. Your settings in ~/.config/sid-mixer are kept
+# Removes everything install.sh installed. Your settings in ~/.config/whismur are kept
 # unless you pass --purge.
 set -euo pipefail
 
-UUID="sid-mixer@sidneyroberto9.github.io"
-APP_ID="io.github.sidneyroberto9.SidMixer"
-UNIT="sid-mixerd.service"
+UUID="whismur@sidneyroberto9.github.io"
+APP_ID="io.github.sidneyroberto9.Whismur"
+UNIT="whismurd.service"
 
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-CONFIG_DIR="$CONFIG_HOME/sid-mixer"
+CONFIG_DIR="$CONFIG_HOME/whismur"
 
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -41,7 +41,7 @@ if ! gnome-extensions disable "$UUID" 2>/dev/null; then
 fi
 
 say "Removing installed files"
-rm -rf "$DATA_HOME/sid-mixer" "$DATA_HOME/gnome-shell/extensions/$UUID"
+rm -rf "$DATA_HOME/whismur" "$DATA_HOME/gnome-shell/extensions/$UUID"
 rm -f "$DATA_HOME/applications/$APP_ID.desktop" \
   "$DATA_HOME/icons/hicolor/scalable/apps/$APP_ID.svg" \
   "$CONFIG_HOME/systemd/user/$UNIT"

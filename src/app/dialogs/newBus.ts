@@ -65,7 +65,7 @@ export const openNewBus = (host: DialogHost): void => {
       "rest",
       type === "hardware"
         ? "Virtual vira um microfone para outros apps"
-        : `Aparece como “sid-mixer ${id}” no Discord e no OBS`
+        : `Aparece como “Whismur ${id}” no Discord e no OBS`
     )
     output.root.set_visible(type === "hardware")
     let valid = true

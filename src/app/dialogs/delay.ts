@@ -4,7 +4,7 @@ import type { StateBus } from "../../core/types.js"
 import { errorMessage } from "../util.js"
 import { hbox, vbox, wrapped } from "../widgets/ui.js"
 import { Stepper } from "./fields.js"
-import { centered, type DialogHost, DialogShell, SidButton } from "./shell.js"
+import { centered, type DialogHost, DialogShell, WhismurButton } from "./shell.js"
 
 const RANGE_HINT = "De 0 a 1000 ms, em passos de 10"
 const MAX_COPY = "O máximo é 1000 ms. Acima disso o som fica visivelmente fora do vídeo."
@@ -76,14 +76,14 @@ export const openDelay = (host: DialogHost, busId: string): void => {
   text.set_hexpand(true)
   row.append(text)
   if (report.suggestion !== null) {
-    const use = new SidButton("Usar", "secondary", () => stepper.setValue(report.suggestion ?? 0))
+    const use = new WhismurButton("Usar", "secondary", () => stepper.setValue(report.suggestion ?? 0))
     use.root.set_valign(Gtk.Align.CENTER)
     row.append(use.root)
   }
   note.append(row)
 
   const hardware = state.buses.filter((candidate) => candidate.kind === "hardware" && candidate.connected).length
-  const beep = new SidButton(`Tocar bipe de teste nas ${hardware} saídas`, "ghost", () => {
+  const beep = new WhismurButton(`Tocar bipe de teste nas ${hardware} saídas`, "ghost", () => {
     host.client.playTestBeep().catch(() => {})
   })
   dialog.body.append(stepper.root)

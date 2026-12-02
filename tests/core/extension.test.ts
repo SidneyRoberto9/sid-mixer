@@ -171,7 +171,7 @@ test("embedded icon colours mirror the design tokens", () => {
   }
 })
 
-test("popover fallback: the default output row only has a fader and mute while sid-mixer is the default output", () => {
+test("popover fallback: the default output row only has a fader and mute while whismur is the default output", () => {
   const off = buildPopoverModel(fixture("firstrun")).sections[0]?.rows[0]
   assert.equal(off?.title, "Saída padrão")
   assert.equal(off?.controls, false)

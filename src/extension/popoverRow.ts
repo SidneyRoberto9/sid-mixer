@@ -54,20 +54,20 @@ type RowDeps = {
 
 // One PopoverRow of the Doop design: icon, name + detail, mute, horizontal fader with meter, route toggles.
 export class PopoverRow {
-  readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-row" })
+  readonly actor = new St.BoxLayout({ vertical: true, style_class: "whismur-row" })
   readonly targetId: string
   private model: RowModel
   private icon: St.Icon
-  private nameLabel = label("sid-mixer-row-name")
-  private badge = label("sid-mixer-badge", "principal")
-  private detailLabel = label("sid-mixer-row-detail")
-  private captionLabel = label("sid-mixer-row-caption")
+  private nameLabel = label("whismur-row-name")
+  private badge = label("whismur-badge", "principal")
+  private detailLabel = label("whismur-row-detail")
+  private captionLabel = label("whismur-row-caption")
   private captionBox: St.BoxLayout
   private muteButton: St.Button
   private slider = makeFader()
-  private volumeLabel = label("sid-mixer-volume")
+  private volumeLabel = label("whismur-volume")
   private meter = new LevelMeter()
-  private faderRow = new St.BoxLayout({ style_class: "sid-mixer-fader-row" })
+  private faderRow = new St.BoxLayout({ style_class: "whismur-fader-row" })
   private toggles = new Map<string, St.Button>()
   private syncing = false
   private dragging = false
@@ -87,7 +87,7 @@ export class PopoverRow {
     this.muteButton.connect("clicked", () => deps.client.setMute(this.targetId, !this.model.muted))
 
     const iconBin = new St.Bin({
-      style_class: "sid-mixer-row-icon",
+      style_class: "whismur-row-icon",
       child: this.icon,
       y_align: Clutter.ActorAlign.CENTER,
     })
@@ -102,13 +102,13 @@ export class PopoverRow {
     title.add_child(this.badge)
     texts.add_child(title)
     texts.add_child(lineBox(this.detailLabel, DETAIL_LINE))
-    const head = new St.BoxLayout({ style_class: "sid-mixer-row-head" })
+    const head = new St.BoxLayout({ style_class: "whismur-row-head" })
     head.add_child(iconBin)
     head.add_child(texts)
     head.add_child(this.muteButton)
     this.actor.add_child(head)
 
-    const column = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-fader-column" })
+    const column = new St.BoxLayout({ vertical: true, style_class: "whismur-fader-column" })
     column.set_width(FADER_WIDTH)
     this.slider.set_height(20)
     column.add_child(this.slider)
@@ -125,7 +125,7 @@ export class PopoverRow {
     this.actor.add_child(this.faderRow)
 
     this.buildToggles()
-    this.captionBox = lineBox(this.captionLabel, DETAIL_LINE, "sid-mixer-row-caption-box")
+    this.captionBox = lineBox(this.captionLabel, DETAIL_LINE, "whismur-row-caption-box")
     this.captionBox.visible = false
     this.actor.add_child(this.captionBox)
 
@@ -203,11 +203,11 @@ export class PopoverRow {
       return
     }
 
-    const lines = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-routes" })
+    const lines = new St.BoxLayout({ vertical: true, style_class: "whismur-routes" })
     let line: St.BoxLayout | null = null
     this.model.toggles.forEach((toggle, index) => {
       if (index % ROUTES_PER_LINE === 0) {
-        line = new St.BoxLayout({ style_class: "sid-mixer-routes-line" })
+        line = new St.BoxLayout({ style_class: "whismur-routes-line" })
         lines.add_child(line)
       }
 

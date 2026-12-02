@@ -1,6 +1,6 @@
 {
   "source": "src/tokens.json",
-  "tool": "doop: canvas VMfOKaN7Bp (sid-mixer · Mixer de áudio GNOME)",
+  "tool": "doop: canvas VMfOKaN7Bp (whismur · Mixer de áudio GNOME)",
   "naming": "token names as in src/tokens.json; Doop uses the same names with a -- prefix",
   "synced": "2026-12-01",
   "tokens": {

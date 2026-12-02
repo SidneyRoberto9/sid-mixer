@@ -1,9 +1,9 @@
 import { run } from "./exec.js"
 
-export const UNIT = "sid-mixerd.service"
+export const UNIT = "whismurd.service"
 
 export const AUTOSTART_ERROR =
-  "Não consegui ativar o início automático (systemctl --user). O sid-mixer continua funcionando, mas não vai subir sozinho no login."
+  "Não consegui ativar o início automático (systemctl --user). O Whismur continua funcionando, mas não vai subir sozinho no login."
 
 export const autostartArgv = (on: boolean, unit: string = UNIT): string[] => [
   "systemctl",
@@ -18,7 +18,7 @@ export const isAutostartEnabled = async (unit: string = UNIT): Promise<boolean> 
 export const setAutostart = async (on: boolean, unit: string = UNIT): Promise<void> => {
   const result = await run(autostartArgv(on, unit))
   if (!result.ok) {
-    console.log(`sid-mixerd: ${autostartArgv(on, unit).join(" ")} failed: ${result.err.trim()}`)
+    console.log(`whismurd: ${autostartArgv(on, unit).join(" ")} failed: ${result.err.trim()}`)
     throw new Error(AUTOSTART_ERROR)
   }
 }

@@ -12,7 +12,7 @@ export type EmptyStateOptions = {
 
 // EmptyState from Doop: the one empty/error screen of the product: icon, title, one sentence, then the action.
 export const emptyState = (options: EmptyStateOptions): Gtk.Box => {
-  const root = vbox(["sid-empty"], 8)
+  const root = vbox(["whismur-empty"], 8)
   root.set_halign(Gtk.Align.CENTER)
   root.set_valign(Gtk.Align.CENTER)
   if (options.tone === "error") {

@@ -14,7 +14,7 @@ import { actionButton, label, setDisabled } from "./widgets.js"
 const ERROR_SECONDS = 5
 
 const hintBox = (): St.Label => {
-  const hint = label("sid-mixer-hint")
+  const hint = label("whismur-hint")
   hint.clutter_text.set({ line_wrap: true, ellipsize: Pango.EllipsizeMode.NONE })
   hint.clutter_text.set_markup(
     `Ainda não há nada fixado aqui. No mixer, use o menu ··· de uma faixa ou barramento e escolha <span foreground="${TONES.ink}">Fixar no painel</span>.`
@@ -32,16 +32,16 @@ const clockOf = (iso: string | null): string => {
 type Deps = { client: MixerClient; openMixer: () => void }
 
 export class Popover {
-  readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-popover" })
-  private header = label("sid-mixer-header", "sid-mixer")
+  readonly actor = new St.BoxLayout({ vertical: true, style_class: "whismur-popover" })
+  private header = label("whismur-header", "Whismur")
   private scroll = new St.ScrollView({
-    style_class: "sid-mixer-scroll",
+    style_class: "whismur-scroll",
     hscrollbar_policy: St.PolicyType.NEVER,
     vscrollbar_policy: St.PolicyType.AUTOMATIC,
     overlay_scrollbars: true,
   })
   private body = new St.BoxLayout({ vertical: true })
-  private footerText = label("sid-mixer-footer-text")
+  private footerText = label("whismur-footer-text")
   private openButton = actionButton("Abrir mixer", "primary")
   private state: State | null | undefined
   private dirty = true
@@ -61,7 +61,7 @@ export class Popover {
 
   constructor(private deps: Deps) {
     this.scroll.add_child(this.body)
-    const footer = new St.BoxLayout({ style_class: "sid-mixer-footer" })
+    const footer = new St.BoxLayout({ style_class: "whismur-footer" })
     this.footerText.set({ x_expand: true, y_align: Clutter.ActorAlign.CENTER })
     footer.add_child(this.footerText)
     footer.add_child(this.openButton)
@@ -127,7 +127,7 @@ export class Popover {
       emptyState({
         icon: "alert",
         title: "O mixer não está instalado",
-        text: "Instale o sid-mixer com ./install.sh",
+        text: "Instale o Whismur com ./install.sh",
         action: back,
       })
     )
@@ -221,7 +221,7 @@ export class Popover {
     }
     for (const section of model.sections) {
       if (section.label) {
-        this.body.add_child(label("sid-mixer-section", section.label))
+        this.body.add_child(label("whismur-section", section.label))
       }
       if (section.selector) {
         this.selector = new MicSelectorRow(section.selector, {
@@ -246,7 +246,7 @@ export class Popover {
   }
 
   private renderDown(state: State | null): void {
-    this.header.text = "sid-mixer"
+    this.header.text = "Whismur"
     const daemonUp = state !== null
     const signature = `down:${daemonUp}:${state?.pipewire.disconnectedSince ?? ""}`
     if (signature !== this.signature) {
@@ -258,17 +258,17 @@ export class Popover {
       this.body.add_child(
         emptyState({
           icon: "alert",
-          title: daemonUp ? "Sem conexão com o PipeWire" : "O sid-mixer não está rodando",
+          title: daemonUp ? "Sem conexão com o PipeWire" : "O Whismur não está rodando",
           text: daemonUp
             ? `O serviço de áudio parou de responder${since ? ` às ${since}` : ""}. As rotas ficam salvas e voltam quando ele reconectar.`
-            : "O serviço sid-mixerd não respondeu. As rotas ficam salvas.\nInicie com systemctl --user start sid-mixerd.",
+            : "O serviço whismurd não respondeu. As rotas ficam salvas.\nInicie com systemctl --user start whismurd.",
           action: retry,
         })
       )
     }
 
     setDisabled(this.openButton, true)
-    this.stats = daemonUp ? "PipeWire desconectado" : "sid-mixerd parado"
+    this.stats = daemonUp ? "PipeWire desconectado" : "whismurd parado"
     this.updateFooter()
   }
 
@@ -300,11 +300,11 @@ export class Popover {
   private updateFooter(): void {
     if (this.error) {
       this.footerText.text = this.error
-      this.footerText.add_style_class_name("sid-mixer-footer-error")
+      this.footerText.add_style_class_name("whismur-footer-error")
       return
     }
 
-    this.footerText.remove_style_class_name("sid-mixer-footer-error")
+    this.footerText.remove_style_class_name("whismur-footer-error")
     const adjustment = this.scroll.vadjustment
     const bottom = adjustment.value + adjustment.page_size
     const hidden =

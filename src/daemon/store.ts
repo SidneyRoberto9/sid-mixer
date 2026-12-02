@@ -6,8 +6,8 @@ import type { Config } from "../core/types.js"
 const SAVE_DELAY_MS = 500
 const RETRY_MS = 5000
 
-// $XDG_CONFIG_HOME/sid-mixer/config.json (GLib honours XDG_CONFIG_HOME).
-export const configPath = (): string => GLib.build_filenamev([GLib.get_user_config_dir(), "sid-mixer", "config.json"])
+// $XDG_CONFIG_HOME/whismur/config.json (GLib honours XDG_CONFIG_HOME).
+export const configPath = (): string => GLib.build_filenamev([GLib.get_user_config_dir(), "whismur", "config.json"])
 
 const readText = (path: string): string | null => {
   try {
@@ -63,9 +63,9 @@ export class Store {
     const bad = `${this.path}.bad`
     try {
       Gio.File.new_for_path(this.path).move(Gio.File.new_for_path(bad), Gio.FileCopyFlags.OVERWRITE, null, null)
-      console.log(`sid-mixerd: ${this.path} is unreadable, moved to ${bad}; starting with defaults`)
+      console.log(`whismurd: ${this.path} is unreadable, moved to ${bad}; starting with defaults`)
     } catch (error) {
-      console.log(`sid-mixerd: ${this.path} is unreadable and could not be moved to ${bad}: ${error}`)
+      console.log(`whismurd: ${this.path} is unreadable and could not be moved to ${bad}: ${error}`)
     }
   }
 
@@ -81,7 +81,7 @@ export class Store {
         null
       )
     } catch (error) {
-      console.log(`sid-mixerd: could not write ${this.path}, retrying: ${error}`)
+      console.log(`whismurd: could not write ${this.path}, retrying: ${error}`)
       this.arm(RETRY_MS)
     }
   }

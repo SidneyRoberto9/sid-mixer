@@ -20,10 +20,10 @@ export class Meter {
           orientation: vertical ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL,
           inverted: vertical,
           hexpand: !vertical,
-          css_classes: ["sid-meter-bar"],
+          css_classes: ["whismur-meter-bar"],
         })
     )
-    this.root = vertical ? hbox(["sid-meter", "vertical"], 2) : vbox(["sid-meter", "horizontal"], 2)
+    this.root = vertical ? hbox(["whismur-meter", "vertical"], 2) : vbox(["whismur-meter", "horizontal"], 2)
     for (const bar of this.bars) {
       this.root.append(bar)
     }

@@ -116,7 +116,7 @@ const drafts = (graph: Graph, cfg: Config, isDefaultOutput: boolean): Draft[] =>
     id: SYSTEM_ID,
     kind: "system",
     originalName: SYSTEM_NAME,
-    detail: isDefaultOutput ? "saída padrão do GNOME" : "sid-mixer não é o padrão",
+    detail: isDefaultOutput ? "saída padrão do GNOME" : "Whismur não é o padrão",
     pwName: SYSTEM_NODE,
     connected: true,
     node: nodeByName(graph, SYSTEM_NODE) ?? null,
@@ -234,14 +234,14 @@ const hfpWarning = (graph: Graph, sink: Node, sources: StateSource[]): BusWarnin
   return null
 }
 
-// The output GNOME plays on: the default sink, or while sid-mixer holds the default, the one it took over from.
+// The output GNOME plays on: the default sink, or while whismur holds the default, the one it took over from.
 export const gnomeOutput = (graph: Graph, cfg: Config): Node | undefined => {
   const name = graph.defaults.sink === SYSTEM_NODE ? cfg.prefs.previousSink : graph.defaults.sink
   const node = name === null ? undefined : nodeByName(graph, name)
   return node?.kind === "hw-sink" ? node : undefined
 }
 
-// The microphone GNOME records from: the default source, or while sid-mixer holds it, the one it took over from.
+// The microphone GNOME records from: the default source, or while whismur holds it, the one it took over from.
 export const gnomeInput = (graph: Graph, cfg: Config): Node | undefined => {
   const current = graph.defaults.source
   const name = current?.startsWith(NODE_PREFIX) === true ? cfg.prefs.previousSource : current

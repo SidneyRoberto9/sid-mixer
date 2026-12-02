@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an idea or an improvement for sid-mixer
+description: Suggest an idea or an improvement for whismur
 labels: ["enhancement"]
 body:
   - type: textarea
@@ -13,14 +13,14 @@ body:
     id: solution
     attributes:
       label: What would you like to happen?
-      description: How could sid-mixer help? Sketches and screenshots are welcome.
+      description: How could whismur help? Sketches and screenshots are welcome.
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives you considered
-      description: Other ways you solve this today, with or without sid-mixer.
+      description: Other ways you solve this today, with or without whismur.
   - type: textarea
     id: context
     attributes:

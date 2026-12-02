@@ -74,7 +74,7 @@ const clampDelay = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(MAX_DELAY_MS, Math.max(0, snapDelay(v))) : 0
 const normAlias = (alias: string): string => alias.trim().replace(/\s+/g, " ").toLowerCase()
 const tooLong = (name: string): boolean => [...name.trim()].length > MAX_NAME_LENGTH
-// previousSink/previousSource remember what GNOME had before sid-mixer: never one of our own nodes.
+// previousSink/previousSource remember what GNOME had before whismur: never one of our own nodes.
 const isOwnNode = (value: unknown): boolean => typeof value === "string" && value.startsWith(NODE_PREFIX)
 
 // Ids shaped like a bus (A1..A9, B1..B9) always mean a bus: the reducers answer for them, never the source list.

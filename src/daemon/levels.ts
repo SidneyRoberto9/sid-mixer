@@ -86,7 +86,7 @@ export class LevelMeter {
         this.gst.init(null)
       }
     } catch (error) {
-      console.log(`sid-mixerd: levels unavailable: ${error}`)
+      console.log(`whismurd: levels unavailable: ${error}`)
       return
     }
     if (!this.active || this.timer !== 0) {
@@ -194,7 +194,7 @@ export class LevelMeter {
       this.meters.set(target.id, { key: this.keyOf(target), pipeline })
       pipeline.set_state(gst.State.PLAYING)
     } catch (error) {
-      console.log(`sid-mixerd: no meter for ${target.id}: ${error}`)
+      console.log(`whismurd: no meter for ${target.id}: ${error}`)
     }
   }
 

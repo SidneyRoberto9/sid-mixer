@@ -1,7 +1,7 @@
 import Gtk from "gi://Gtk?version=4.0"
 import Pango from "gi://Pango"
 import type { StateBus } from "../../core/types.js"
-import { SidButton } from "../dialogs/shell.js"
+import { WhismurButton } from "../dialogs/shell.js"
 import { icon, setIcon } from "../icons.js"
 import { busDetail, busIcon, errorMessage } from "../util.js"
 import { Fader } from "./fader.js"
@@ -26,7 +26,7 @@ export type BusRowHandlers = {
 
 // PopoverRow from Doop as used in the window sidebar: icon, name + detail, menu, horizontal fader with meter.
 export class BusRow {
-  readonly root = vbox(["sid-bus-row"], 8)
+  readonly root = vbox(["whismur-bus-row"], 8)
   // Reorder drag handle: the icon and the two text lines.
   readonly handle = hbox(["bus-grab"], 12)
   private bus: StateBus
@@ -39,7 +39,7 @@ export class BusRow {
   })
   private readonly badge = new Gtk.Label({
     label: "principal",
-    css_classes: ["sid-badge"],
+    css_classes: ["whismur-badge"],
     valign: Gtk.Align.CENTER,
     visible: false,
   })
@@ -49,7 +49,7 @@ export class BusRow {
   private readonly more: IconButton
   private readonly notice = vbox([], 0)
   private warning: InlineError | null = null
-  private moveApp: SidButton | null = null
+  private moveApp: WhismurButton | null = null
   private failure: InlineError | null = null
 
   constructor(
@@ -100,7 +100,7 @@ export class BusRow {
     this.root.append(this.notice)
     handlers.tooltip.attach(
       this.title,
-      () => `${this.bus.label} · ${this.bus.device?.pwName ?? `sid-mixer.${this.bus.id}`}`
+      () => `${this.bus.label} · ${this.bus.device?.pwName ?? `whismur.${this.bus.id}`}`
     )
     handlers.tooltip.attach(this.detail, () => busDetail(this.bus))
   }
@@ -160,7 +160,7 @@ export class BusRow {
     const text = `O ${warning.byApp} está usando o mic do ${device}, então ele caiu para o modo chamada e o som piorou.`
     if (!this.warning) {
       this.warning = new InlineError(text, "warn", 34)
-      this.moveApp = new SidButton("", "secondary", () => this.moveCapture())
+      this.moveApp = new WhismurButton("", "secondary", () => this.moveCapture())
       this.moveApp.limitWidth(MOVE_LABEL_CHARS)
       this.warning.addAction(this.moveApp.root)
       this.notice.append(this.warning.root)

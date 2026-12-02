@@ -1,12 +1,12 @@
-# Contributing to sid-mixer
+# Contributing to Whismur
 
 Thanks for helping. Bug reports, feature ideas and pull requests are all welcome. By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## How it is built
 
-Three GJS processes share one D-Bus interface (`io.github.sidneyroberto9.SidMixer`):
+Three GJS processes share one D-Bus interface (`io.github.sidneyroberto9.Whismur`):
 
-- `src/daemon/`: `sid-mixerd`, a systemd user service. It owns all PipeWire work through the official CLI tools (`pw-dump`, `pw-loopback`, `pw-link`, `wpctl`) and stores the config.
+- `src/daemon/`: `whismurd`, a systemd user service. It owns all PipeWire work through the official CLI tools (`pw-dump`, `pw-loopback`, `pw-link`, `wpctl`) and stores the config.
 - `src/app/`: the GTK 4 + libadwaita mixer window.
 - `src/extension/`: the GNOME Shell extension (top-bar icon and popover).
 - `src/core/`: pure TypeScript with no `gi://` imports. All decision logic lives here and is unit-tested with `node --test`.
@@ -43,7 +43,7 @@ Other fixtures in `tests/fixtures/` cover the first run, no buses, PipeWire down
 
 ### Testing the extension
 
-GNOME Shell loads extensions from `~/.local/share/gnome-shell/extensions/sid-mixer@sidneyroberto9.github.io/`. `./install.sh` puts a build there. To try it without disturbing your session, use a nested Shell. It has its own session bus, so start the daemon (or the fake one) on that bus too:
+GNOME Shell loads extensions from `~/.local/share/gnome-shell/extensions/whismur@sidneyroberto9.github.io/`. `./install.sh` puts a build there. To try it without disturbing your session, use a nested Shell. It has its own session bus, so start the daemon (or the fake one) on that bus too:
 
 ```bash
 dbus-run-session -- bash -c 'gjs -m dist/tests/fake-daemon.js tests/fixtures/state-default.json & exec gnome-shell --nested --wayland'
@@ -59,13 +59,13 @@ The scripts in `tests/integration/` need a real GNOME 46 desktop with PipeWire a
 - `ext-shot.sh <fixture.json> <out.png>` screenshots the extension popover in a headless Shell, with the fake daemon.
 - `readme-shots.sh` regenerates the PNGs in `docs/screenshots/` from the real daemon with a demo setup. Machine-specific choices (analog sink, Bluetooth sink, microphone) are `SHOTS_SINK`, `SHOTS_BT_PATTERN` and `SHOTS_MIC_PATTERN`.
 
-They run on the machine that has the desktop. To drive them from another machine, set `SID_MIXER_TEST_HOST` to that machine's ssh host. Nothing in the repository has a default for it:
+They run on the machine that has the desktop. To drive them from another machine, set `WHISMUR_TEST_HOST` to that machine's ssh host. Nothing in the repository has a default for it:
 
 ```bash
-H="${SID_MIXER_TEST_HOST:?set SID_MIXER_TEST_HOST to the ssh host of your GNOME 46 test desktop}"
+H="${WHISMUR_TEST_HOST:?set WHISMUR_TEST_HOST to the ssh host of your GNOME 46 test desktop}"
 npm run build
-rsync -a --delete --exclude node_modules --exclude .git ./ "$H":sid-mixer-test/
-ssh "$H" 'cd sid-mixer-test && bash tests/integration/smoke.sh'
+rsync -a --delete --exclude node_modules --exclude .git ./ "$H":whismur-test/
+ssh "$H" 'cd whismur-test && bash tests/integration/smoke.sh'
 ```
 
 ### Installing your build
@@ -79,7 +79,7 @@ ssh "$H" 'cd sid-mixer-test && bash tests/integration/smoke.sh'
 - TypeScript with `strict` and `noUncheckedIndexedAccess`. Avoid `any`.
 - Never build a shell string. Run subprocesses with an argv array (`Gio.Subprocess.new([...])`).
 - New decision logic goes in `src/core/` with a test. Keep `gi://` imports out of it.
-- Every PipeWire node the daemon creates has a `node.name` starting with `sid-mixer.`.
+- Every PipeWire node the daemon creates has a `node.name` starting with `whismur.`.
 - The interface is in Brazilian Portuguese and follows the design in DESIGN.md. Code, comments, docs and commits are in English.
 - Prefer the simplest thing that works. Do not add a dependency for something a few lines can do.
 - Each source file is licensed `SPDX-License-Identifier: GPL-2.0-or-later`. By contributing you agree that your work is released under the same license (see [LICENSE](LICENSE)).

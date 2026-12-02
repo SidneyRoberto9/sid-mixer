@@ -15,7 +15,7 @@ import {
   type StateSource,
 } from "../src/core/types.js"
 
-// Stand-in for sid-mixerd: serves a fixture on the real bus name so the app and the extension
+// Stand-in for whismurd: serves a fixture on the real bus name so the app and the extension
 // can be built and screenshotted without PipeWire. Usage: gjs -m dist/tests/fake-daemon.js <state.json>
 
 const root = GLib.path_get_dirname(
@@ -306,7 +306,7 @@ const dbus = {
 
   MakeDefaultOutput: (): void => {
     if (!state.buses.some((b) => b.kind === "hardware" && b.connected)) {
-      throw new Error("Conecte uma saída física antes de usar o sid-mixer como padrão")
+      throw new Error("Conecte uma saída física antes de usar o whismur como padrão")
     }
 
     state.isDefaultOutput = true
@@ -393,7 +393,7 @@ Gio.bus_own_name(
   BUS_NAME,
   Gio.BusNameOwnerFlags.NONE,
   ((connection: Gio.DBusConnection) => emitter.export(connection, OBJECT_PATH)) as never,
-  (() => print(`fake sid-mixerd owns ${BUS_NAME} with ${fixture}`)) as never,
+  (() => print(`fake whismurd owns ${BUS_NAME} with ${fixture}`)) as never,
   (() => {
     printerr(`could not own ${BUS_NAME}`)
     loop.quit()

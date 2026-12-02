@@ -10,7 +10,7 @@ import { openNewBus } from "./dialogs/newBus.js"
 import { openPreferences } from "./dialogs/preferences.js"
 import { openRemoveBus } from "./dialogs/removeBus.js"
 import { openRename } from "./dialogs/rename.js"
-import { type DialogHost, type DialogShell, SidButton } from "./dialogs/shell.js"
+import { type DialogHost, type DialogShell, WhismurButton } from "./dialogs/shell.js"
 import { busMenu, type MenuActions, sourceMenu } from "./menus.js"
 import { errorMessage, plural } from "./util.js"
 import { BusRailItem } from "./widgets/busRail.js"
@@ -47,20 +47,20 @@ export class MixerWindow implements DialogHost {
     vhomogeneous: false,
   })
   private readonly status = clipped("", ["header-status"])
-  private readonly banner = vbox(["sid-banner"], 0)
-  private readonly modal = new Gtk.Box({ css_classes: ["sid-scrim"], visible: false, hexpand: true, vexpand: true })
-  private readonly sideLayer = hbox(["sid-side-layer"])
-  private readonly sidebar = vbox(["sid-sidebar"], 0)
+  private readonly banner = vbox(["whismur-banner"], 0)
+  private readonly modal = new Gtk.Box({ css_classes: ["whismur-scrim"], visible: false, hexpand: true, vexpand: true })
+  private readonly sideLayer = hbox(["whismur-side-layer"])
+  private readonly sidebar = vbox(["whismur-sidebar"], 0)
   private readonly sidebarStack = new Gtk.Stack()
   private readonly sidebarTitle = new Gtk.Label({ xalign: 0, css_classes: ["sidebar-title"] })
   private readonly sidebarSubtitle = new Gtk.Label({ xalign: 0, css_classes: ["sidebar-subtitle"] })
   private readonly sidebarHint = new Gtk.Label({ xalign: 0, wrap: true, css_classes: ["sidebar-hint"] })
-  private readonly rail = vbox(["sid-rail"], 8)
+  private readonly rail = vbox(["whismur-rail"], 8)
   private readonly railItems = vbox(["rail-items"], 8)
-  private readonly mainRow = hbox(["sid-main"])
-  private readonly groups = hbox(["sid-groups"], 24)
+  private readonly mainRow = hbox(["whismur-main"])
+  private readonly groups = hbox(["whismur-groups"], 24)
   private readonly fade = new Gtk.Box({
-    css_classes: ["sid-fade"],
+    css_classes: ["whismur-fade"],
     halign: Gtk.Align.END,
     can_target: false,
     hexpand: false,
@@ -103,10 +103,10 @@ export class MixerWindow implements DialogHost {
     this.selectedId = options.select ?? null
     this.window = new Adw.ApplicationWindow({
       application: app,
-      title: "sid-mixer",
+      title: "Whismur",
       default_width: options.width,
       default_height: options.height,
-      css_classes: ["sid-window"],
+      css_classes: ["whismur-window"],
     })
     this.window.set_size_request(640, 600)
     this.tooltip = new TooltipService(this.overlay)
@@ -117,7 +117,7 @@ export class MixerWindow implements DialogHost {
       hscrollbar_policy: Gtk.PolicyType.EXTERNAL,
       vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
       overlay_scrolling: false,
-      css_classes: ["sid-strips-scroller"],
+      css_classes: ["whismur-strips-scroller"],
     })
     this.inputs = new ReorderList({
       axis: "x",
@@ -145,7 +145,7 @@ export class MixerWindow implements DialogHost {
       describe: (id, index, total) => `${id} movido para a posição ${index + 1} de ${total} em barramentos`,
       onReorder: (ids) => this.reorder("buses", ids),
     })
-    this.busList.root.add_css_class("sid-bus-list")
+    this.busList.root.add_css_class("whismur-bus-list")
     this.buildChrome()
     this.wireClient()
     this.window.connect("map", () => this.client.subscribeLevels(true).catch(() => {}))
@@ -223,8 +223,8 @@ export class MixerWindow implements DialogHost {
   // --- chrome ---------------------------------------------------------------------------------------------------
 
   private buildChrome(): void {
-    const header = hbox(["sid-header"], 12)
-    const title = new Gtk.Label({ label: "sid-mixer", css_classes: ["header-title"] })
+    const header = hbox(["whismur-header"], 12)
+    const title = new Gtk.Label({ label: "Whismur", css_classes: ["header-title"] })
     title.set_valign(Gtk.Align.BASELINE_FILL)
     this.status.set_hexpand(true)
     const prefs = new IconButton("settings", "Preferências", () => openPreferences(this))
@@ -241,7 +241,7 @@ export class MixerWindow implements DialogHost {
     this.stack.add_named(this.buildSkeleton(), "loading")
     this.stack.set_vexpand(true)
 
-    const content = vbox(["sid-content"], 0)
+    const content = vbox(["whismur-content"], 0)
     content.append(new Gtk.WindowHandle({ child: header }))
     content.append(this.banner)
     content.append(this.stack)
@@ -346,7 +346,7 @@ export class MixerWindow implements DialogHost {
       valign: Gtk.Align.CENTER,
       css_classes: ["strip-scroll-bar"],
     })
-    const row = hbox(["sid-strip-scroll"], 12)
+    const row = hbox(["whismur-strip-scroll"], 12)
     row.append(before)
     row.append(bar)
     row.append(after)
@@ -374,7 +374,7 @@ export class MixerWindow implements DialogHost {
     titles.set_valign(Gtk.Align.CENTER)
     titles.append(this.sidebarTitle)
     titles.append(this.sidebarSubtitle)
-    const create = new SidButton("Novo barramento", "primary", () => openNewBus(this))
+    const create = new WhismurButton("Novo barramento", "primary", () => openNewBus(this))
     create.root.set_valign(Gtk.Align.CENTER)
     header.append(titles)
     header.append(create.root)
@@ -386,7 +386,7 @@ export class MixerWindow implements DialogHost {
       child: list,
       vexpand: true,
       hscrollbar_policy: Gtk.PolicyType.NEVER,
-      css_classes: ["sid-sidebar-scroller"],
+      css_classes: ["whismur-sidebar-scroller"],
     })
     const rows = vbox([], 0)
     rows.append(header)
@@ -396,7 +396,7 @@ export class MixerWindow implements DialogHost {
       icon: "plus",
       title: "Nenhum barramento ainda",
       text: "Crie um barramento para mandar as fontes para um fone, uma caixa ou para um app como o OBS ou o Discord.",
-      actions: [new SidButton("Novo barramento", "primary", () => openNewBus(this)).root],
+      actions: [new WhismurButton("Novo barramento", "primary", () => openNewBus(this)).root],
     })
     none.set_vexpand(true)
     this.sidebarStack.add_named(none, "empty")
@@ -418,7 +418,7 @@ export class MixerWindow implements DialogHost {
   }
 
   private buildSkeleton(): Gtk.Widget {
-    const row = hbox(["sid-skeleton"], 8)
+    const row = hbox(["whismur-skeleton"], 8)
     for (let i = 0; i < 2; i++) {
       const card = vbox(["skeleton-card"], 12)
       card.set_valign(Gtk.Align.START)
@@ -554,7 +554,7 @@ export class MixerWindow implements DialogHost {
       return `${base} · primeira vez`
     }
     if (!state.isDefaultOutput && state.buses.length > 0) {
-      return "sid-mixer não é a saída padrão do GNOME"
+      return "Whismur não é a saída padrão do GNOME"
     }
 
     const buses =
@@ -582,7 +582,7 @@ export class MixerWindow implements DialogHost {
 
     this.notice = new InlineError(text, "warn", 100)
     this.notice.addAction(
-      new SidButton("Tornar sid-mixer o padrão", "secondary", () => this.client.makeDefaultOutput().catch(() => {}))
+      new WhismurButton("Tornar whismur o padrão", "secondary", () => this.client.makeDefaultOutput().catch(() => {}))
         .root
     )
     this.banner.append(this.notice.root)
@@ -593,8 +593,8 @@ export class MixerWindow implements DialogHost {
       emptyState({
         icon: "alert",
         tone: "error",
-        title: "O sid-mixer não está rodando",
-        text: "O serviço sid-mixerd não respondeu. As rotas ficam salvas. Inicie com systemctl --user start sid-mixerd.",
+        title: "O Whismur não está rodando",
+        text: "O serviço whismurd não respondeu. As rotas ficam salvas. Inicie com systemctl --user start whismurd.",
       })
     )
   }
@@ -610,7 +610,7 @@ export class MixerWindow implements DialogHost {
         : "Suas rotas e barramentos ficam salvos e voltam sozinhos quando ele reconectar."
     const text = `O serviço de áudio parou de responder. ${saved} Se não voltar, rode systemctl --user restart pipewire.`
     this.setEmpty(`pipewire-down:${text}`, () => {
-      const retry = new SidButton("Tentar de novo", "secondary", () => {
+      const retry = new WhismurButton("Tentar de novo", "secondary", () => {
         this.client
           .getState()
           .then((fresh) => this.render(fresh))
@@ -631,18 +631,18 @@ export class MixerWindow implements DialogHost {
     const name = state.gnomeOutputName ?? "sua saída atual"
     const pwName = state.gnomeOutputPwName
     this.setEmpty(`first-run:${name}:${pwName}`, () => {
-      const scratch = new SidButton("Começar do zero", "ghost", () => {
+      const scratch = new WhismurButton("Começar do zero", "ghost", () => {
         this.skipFirstRun = true
         this.rerender()
       })
-      const create = new SidButton(`Criar A1 com ${name}`, "primary", () => {
+      const create = new WhismurButton(`Criar A1 com ${name}`, "primary", () => {
         this.firstRunBusy = true
         create.setLoading(true)
         this.client.firstRunSetup(pwName ?? "").catch((error: unknown) => {
           this.firstRunBusy = false
           this.emptyKey = ""
           this.rerender()
-          printerr(`sid-mixer: ${errorMessage(error)}`)
+          printerr(`whismur: ${errorMessage(error)}`)
         })
       })
       create.setEnabled(pwName !== null)

@@ -133,32 +133,32 @@ const noDefaults = parseGraph([]).defaults
 const isMixerNode = (name: string): boolean => name.startsWith(NODE_PREFIX)
 
 test("holdsDefault finds a configured bus microphone after WirePlumber falls back", () => {
-  const defaults = { ...noDefaults, source: INTERNAL_MIC, configuredSource: "sid-mixer.B1.out" }
+  const defaults = { ...noDefaults, source: INTERNAL_MIC, configuredSource: "whismur.B1.out" }
   assert.equal(holdsDefault(defaults, "source", isMixerNode), true)
 })
 
 test("holdsDefault finds a configured system sink after WirePlumber falls back", () => {
-  const defaults = { ...noDefaults, sink: ANALOG, configuredSink: "sid-mixer.system" }
+  const defaults = { ...noDefaults, sink: ANALOG, configuredSink: "whismur.system" }
   assert.equal(holdsDefault(defaults, "sink", isMixerNode), true)
 })
 
 test("holdsDefault uses the current default when no configured default exists", () => {
-  const defaults = { ...noDefaults, sink: "sid-mixer.system" }
+  const defaults = { ...noDefaults, sink: "whismur.system" }
   assert.equal(holdsDefault(defaults, "sink", isMixerNode), true)
 })
 
-test("holdsDefault respects a configured hardware device even when the current default is sid-mixer", () => {
+test("holdsDefault respects a configured hardware device even when the current default is whismur", () => {
   const defaults = {
-    sink: "sid-mixer.system",
+    sink: "whismur.system",
     configuredSink: ANALOG,
-    source: "sid-mixer.B1.out",
+    source: "whismur.B1.out",
     configuredSource: INTERNAL_MIC,
   }
   assert.equal(holdsDefault(defaults, "sink", isMixerNode), false)
   assert.equal(holdsDefault(defaults, "source", isMixerNode), false)
 })
 
-test("holdsDefault can recognize a physical mic chosen by sid-mixer after it is unplugged", () => {
+test("holdsDefault can recognize a physical mic chosen by whismur after it is unplugged", () => {
   const defaults = { ...noDefaults, source: INTERNAL_MIC, configuredSource: SNOWBALL }
   assert.equal(
     holdsDefault(defaults, "source", (name) => name === SNOWBALL),
@@ -240,29 +240,29 @@ test("buildState keeps a virtual bus connected and shows an absent hardware devi
   })
 })
 
-test("buildState reports the system source as default only when the graph default sink is sid-mixer.system", () => {
+test("buildState reports the system source as default only when the graph default sink is whismur.system", () => {
   const notDefault = buildState(parseGraph(dump), realConfig(), runtime)
   assert.equal(notDefault.isDefaultOutput, false)
-  assert.equal(source(notDefault, "system").detail, "sid-mixer não é o padrão")
+  assert.equal(source(notDefault, "system").detail, "Whismur não é o padrão")
 
-  const isDefault = buildState(withDefaultSink("sid-mixer.system"), realConfig(), runtime)
+  const isDefault = buildState(withDefaultSink("whismur.system"), realConfig(), runtime)
   assert.equal(isDefault.isDefaultOutput, true)
   assert.equal(source(isDefault, "system").detail, "saída padrão do GNOME")
   assert.equal(isDefault.gnomeOutputName, "EDIFIER W800BT Plus")
 })
 
-test("buildState gives the pwName of the device GNOME plays on, or the one sid-mixer took over from", () => {
+test("buildState gives the pwName of the device GNOME plays on, or the one whismur took over from", () => {
   const live = buildState(parseGraph(dump), realConfig(), runtime)
   assert.equal(live.gnomeOutputPwName, EDIFIER)
 
   const cfg = realConfig()
   cfg.prefs.previousSink = ANALOG
-  assert.equal(buildState(withDefaultSink("sid-mixer.system"), cfg, runtime).gnomeOutputPwName, ANALOG)
+  assert.equal(buildState(withDefaultSink("whismur.system"), cfg, runtime).gnomeOutputPwName, ANALOG)
   assert.equal(buildState(parseGraph(dump), cfg, runtime).gnomeOutputPwName, EDIFIER)
 
-  assert.equal(buildState(withDefaultSink("sid-mixer.system"), realConfig(), runtime).gnomeOutputPwName, null)
+  assert.equal(buildState(withDefaultSink("whismur.system"), realConfig(), runtime).gnomeOutputPwName, null)
   cfg.prefs.previousSink = ABSENT_HEADSET
-  assert.equal(buildState(withDefaultSink("sid-mixer.system"), cfg, runtime).gnomeOutputPwName, null)
+  assert.equal(buildState(withDefaultSink("whismur.system"), cfg, runtime).gnomeOutputPwName, null)
   assert.equal(buildState(parseGraph([]), cfg, { ...runtime, connected: false }).gnomeOutputPwName, null)
 })
 
@@ -278,8 +278,8 @@ test("buildState names the system source, microphones and apps", () => {
       group: "inputs",
       name: "Som do sistema",
       originalName: "Som do sistema",
-      detail: "sid-mixer não é o padrão",
-      pwName: "sid-mixer.system",
+      detail: "Whismur não é o padrão",
+      pwName: "whismur.system",
       connected: true,
       muted: false,
       volume: 100,
@@ -531,21 +531,21 @@ const withDefaultSource = (name: string): Graph =>
     })
   )
 
-test("buildState gives the microphone GNOME records from, or the one sid-mixer took over from", () => {
+test("buildState gives the microphone GNOME records from, or the one whismur took over from", () => {
   const live = buildState(parseGraph(dump), realConfig(), runtime)
   assert.equal(live.gnomeInputPwName, SNOWBALL)
   assert.equal(live.gnomeInputName, source(live, SNOWBALL).originalName)
 
   const cfg = realConfig()
   cfg.prefs.previousSource = INTERNAL_MIC
-  const taken = buildState(withDefaultSource("sid-mixer.B2.out"), cfg, runtime)
+  const taken = buildState(withDefaultSource("whismur.B2.out"), cfg, runtime)
   assert.equal(taken.gnomeInputPwName, INTERNAL_MIC)
   assert.equal(taken.gnomeInputName, source(taken, INTERNAL_MIC).originalName)
   assert.equal(buildState(parseGraph(dump), cfg, runtime).gnomeInputPwName, SNOWBALL)
 
-  assert.equal(buildState(withDefaultSource("sid-mixer.B2.out"), realConfig(), runtime).gnomeInputPwName, null)
+  assert.equal(buildState(withDefaultSource("whismur.B2.out"), realConfig(), runtime).gnomeInputPwName, null)
   cfg.prefs.previousSource = "alsa_input.unplugged"
-  const gone = buildState(withDefaultSource("sid-mixer.B2.out"), cfg, runtime)
+  const gone = buildState(withDefaultSource("whismur.B2.out"), cfg, runtime)
   assert.deepEqual([gone.gnomeInputPwName, gone.gnomeInputName], [null, null])
   const down = buildState(parseGraph([]), cfg, { ...runtime, connected: false })
   assert.deepEqual([down.gnomeInputPwName, down.gnomeInputName], [null, null])
@@ -559,7 +559,7 @@ const TAP: Fake = {
   props: { "application.name": METER_APP_NAME },
 }
 
-test("buildState does not take sid-mixer's own level meter for the app holding the headset microphone", () => {
+test("buildState does not take whismur's own level meter for the app holding the headset microphone", () => {
   const meter = fakeLink(951, 9025, 9040)
   const capture = fakeLink(950, 9025, 9030)
   const both = buildState(
@@ -599,7 +599,7 @@ test("sourceExists knows the system source, present and remembered sources and n
   for (const id of ["system", SNOWBALL, INTERNAL_MIC, CHROME, "alsa_input.unplugged"]) {
     assert.equal(sourceExists(graph, cfg, id), true, id)
   }
-  for (const id of ["sid-mixer.A1", "A1", "app:Nobody", "bluez_output.00_11_22_33_44_55.1", ""]) {
+  for (const id of ["whismur.A1", "A1", "app:Nobody", "bluez_output.00_11_22_33_44_55.1", ""]) {
     assert.equal(sourceExists(graph, cfg, id), false, id)
   }
 })
@@ -661,12 +661,12 @@ test("no default mic: state.defaultMic is null and nothing is flagged", () => {
   )
 })
 
-const busOut = (id: string): Fake => ({ id: 900, name: `sid-mixer.${id}.out`, mediaClass: "Audio/Source", out: STEREO })
+const busOut = (id: string): Fake => ({ id: 900, name: `whismur.${id}.out`, mediaClass: "Audio/Source", out: STEREO })
 
 test("resolveDefaultMic returns the node to make the default: a mic source or a virtual bus output", () => {
   const graph = graphWith([busOut("B2")])
   assert.equal(resolveDefaultMic(graph, micConfig(null), SNOWBALL)?.name, SNOWBALL)
-  assert.equal(resolveDefaultMic(graph, micConfig(null), "B2")?.name, "sid-mixer.B2.out")
+  assert.equal(resolveDefaultMic(graph, micConfig(null), "B2")?.name, "whismur.B2.out")
   assert.equal(resolveDefaultMic(graph, micConfig(null), "B1"), undefined)
 })
 
@@ -699,7 +699,7 @@ test("defaultMicNode finds the node of the chosen mic or bus, and nothing when u
   const graph = graphWith([busOut("B2")])
   assert.equal(defaultMicNode(graph, micConfig(null)), undefined)
   assert.equal(defaultMicNode(graph, micConfig(SNOWBALL))?.name, SNOWBALL)
-  assert.equal(defaultMicNode(graph, micConfig("B2"))?.name, "sid-mixer.B2.out")
+  assert.equal(defaultMicNode(graph, micConfig("B2"))?.name, "whismur.B2.out")
   assert.equal(defaultMicNode(graph, micConfig("B1")), undefined)
   assert.equal(defaultMicNode(parseGraph(dump), micConfig("alsa_input.nope")), undefined)
 })
@@ -709,7 +709,7 @@ test("buildState reports hardware controls from its device sink, regardless of t
     { id: 71, name: EDIFIER, mediaClass: "Audio/Sink", params: { Props: [{ channelVolumes: [0.216], mute: true }] } },
     {
       id: 210,
-      name: "sid-mixer.A1",
+      name: "whismur.A1",
       mediaClass: "Audio/Sink",
       params: { Props: [{ channelVolumes: [1], mute: false }] },
     },

@@ -36,7 +36,7 @@ export type RowModel = {
   connected: boolean
   // The mic or bus that is the main microphone: the row shows the "principal" badge.
   principal: boolean
-  // False: the row only names something (no fader, no mute), e.g. a default output sid-mixer does not control.
+  // False: the row only names something (no fader, no mute), e.g. a default output whismur does not control.
   controls: boolean
   toggles: ToggleModel[]
 }
@@ -205,7 +205,7 @@ const pinnedSources = (state: State): StateSource[] =>
 
 const fallbackRows = (state: State): RowModel[] => {
   const system = state.sources.find((s) => s.kind === "system")
-  // GNOME's microphone, or while that is unknown the main mic sid-mixer chose.
+  // GNOME's microphone, or while that is unknown the main mic whismur chose.
   const mic = state.sources.find(
     (s) =>
       s.kind === "mic" &&
@@ -227,7 +227,7 @@ const fallbackRows = (state: State): RowModel[] => {
       muted: system.muted,
       connected: system.connected,
       principal: false,
-      // Som do sistema only is GNOME's output while sid-mixer is the default: otherwise its fader would move nothing.
+      // Som do sistema only is GNOME's output while whismur is the default: otherwise its fader would move nothing.
       controls: state.isDefaultOutput,
       toggles: [],
     })
@@ -315,7 +315,7 @@ export const buildPopoverModel = (state: State): PopoverModel => {
   if (state.firstRun || pinned === 0) {
     return {
       mode: "fallback",
-      header: "sid-mixer",
+      header: "Whismur",
       sections: [{ label: null, selector: null, rows: fallbackRows(state) }],
       stats: statsOf(state, 0),
     }
@@ -329,7 +329,7 @@ export const buildPopoverModel = (state: State): PopoverModel => {
 
   return {
     mode: "rows",
-    header: pinned > 4 ? `sid-mixer · ${pinned} fixados` : "sid-mixer",
+    header: pinned > 4 ? `Whismur · ${pinned} fixados` : "Whismur",
     sections: sections.filter((section) => section.rows.length > 0 || section.selector !== null),
     stats: statsOf(state, system ? routedBuses(system, buses).length : 0),
   }

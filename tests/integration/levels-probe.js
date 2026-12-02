@@ -4,7 +4,7 @@ import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import System from "system"
 
-const BUS = "io.github.sidneyroberto9.SidMixer"
+const BUS = "io.github.sidneyroberto9.Whismur"
 const seconds = Number(System.programArgs[0] ?? 3)
 const peaks = {}
 const loop = new GLib.MainLoop(null, false)
@@ -13,7 +13,7 @@ const proxy = Gio.DBusProxy.new_for_bus_sync(
   Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
   null,
   BUS,
-  "/io/github/sidneyroberto9/SidMixer",
+  "/io/github/sidneyroberto9/Whismur",
   BUS,
   null
 )

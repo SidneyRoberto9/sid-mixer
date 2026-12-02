@@ -15,7 +15,7 @@ export class RouteToggle {
     const overlay = new Gtk.Overlay({ child: this.caption })
     overlay.add_overlay(this.spinner)
     this.root = clickable(
-      new Gtk.Button({ child: overlay, css_classes: ["sid-route"], focus_on_click: false, hexpand: true })
+      new Gtk.Button({ child: overlay, css_classes: ["whismur-route"], focus_on_click: false, hexpand: true })
     )
     this.root.connect("clicked", () => onToggle(this.visual !== "on"))
   }

@@ -145,7 +145,7 @@ export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
       if (sinks.has(inNode)) {
         return from?.appName !== BEEP_APP_NAME && !desired.has(key([link.outPort, link.inPort]))
       }
-      // Feedback guard: what a sid-mixer output may feed is only what the routes plan, anything else would loop.
+      // Feedback guard: what a whismur output may feed is only what the routes plan, anything else would loop.
       if (isSidNode(from) && from.name.endsWith(".out") && isSidNode(graph.nodes.get(inNode))) {
         return !desired.has(key([link.outPort, link.inPort]))
       }
@@ -155,7 +155,7 @@ export const planLinks = (graph: Graph, cfg: Config): LinkPlan => {
 
   // An app with no route lives on Som do sistema. Nothing relinks it by itself once its last route is
   // switched off (WirePlumber only links new streams), so put back any stream left without a link.
-  // Only while sid-mixer is GNOME's default: otherwise WirePlumber put the stream on the real sink.
+  // Only while whismur is GNOME's default: otherwise WirePlumber put the stream on the real sink.
   const gone = new Set(remove)
   const relink =
     system === undefined || graph.defaults.sink !== SYSTEM_NODE
@@ -196,7 +196,7 @@ export const planReconcile = (graph: Graph, cfg: Config): ReconcilePlan => {
   }
 
   // A hardware loopback is only created while its device exists: with the target missing,
-  // WirePlumber could fall back to the default sink and feed sid-mixer into itself.
+  // WirePlumber could fall back to the default sink and feed whismur into itself.
   const createBuses = cfg.buses
     .filter((bus) => !present.has(busNodeName(bus.id)) && isBusConnected(graph, bus))
     .map((bus) => bus.id)

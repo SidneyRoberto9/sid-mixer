@@ -3,7 +3,7 @@ import { errorMessage } from "../util.js"
 import { InlineError } from "../widgets/inlineError.js"
 import { clearChildren, clipped, hbox, tracked, vbox } from "../widgets/ui.js"
 import { type Choice, SelectField, ToggleRow } from "./fields.js"
-import { type DialogHost, DialogShell, SidButton } from "./shell.js"
+import { type DialogHost, DialogShell, WhismurButton } from "./shell.js"
 
 const MIC_HINT = "É o microfone principal: Discord, Meet e outros apps ouvem este por padrão"
 
@@ -14,14 +14,14 @@ const sectionLabel = (text: string) => tracked(clipped(text, ["dialog-section"])
 export const openPreferences = (host: DialogHost): void => {
   const dialog = new DialogShell("Preferências", host)
   const output = new ToggleRow(
-    "sid-mixer é a saída padrão",
+    "Whismur é a saída padrão",
     "Todo som que não tem rota própria entra pela faixa Som do sistema"
   )
   const mic = new SelectField("Microfone padrão do GNOME", host.popups, MIC_HINT)
   const autostart = new ToggleRow("Iniciar com a sessão", "Barramentos e rotas sobem no login, sem abrir o mixer")
   const failure = new InlineError("")
   failure.root.set_visible(false)
-  const retry = new SidButton("Tentar de novo", "secondary", () => {
+  const retry = new WhismurButton("Tentar de novo", "secondary", () => {
     failure.root.set_visible(false)
     setAutostart(true)
   })
@@ -108,7 +108,7 @@ export const openPreferences = (host: DialogHost): void => {
       const name = clipped(source.name, ["hidden-name"])
       name.set_hexpand(true)
       row.append(name)
-      const show = new SidButton("Mostrar", "ghost", () => {
+      const show = new WhismurButton("Mostrar", "ghost", () => {
         host.client.setHidden(source.id, false).catch(() => {})
       })
       row.append(show.root)

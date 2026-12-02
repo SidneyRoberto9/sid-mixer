@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=sid-mixer
+Name=Whismur
 Comment=Audio mixer with routes to several outputs
 Comment[pt_BR]=Mixer de áudio com rotas para várias saídas
-Exec=gjs -m "@SID_MIXER_DIR@/src/app/main.js"
-Icon=io.github.sidneyroberto9.SidMixer
+Exec=gjs -m "@WHISMUR_DIR@/src/app/main.js"
+Icon=io.github.sidneyroberto9.Whismur
 Terminal=false
 Categories=AudioVideo;Audio;Mixer;
 Keywords=audio;mixer;pipewire;routing;volume;output;
 Keywords[pt_BR]=áudio;mixer;pipewire;roteamento;volume;saída;
-StartupWMClass=io.github.sidneyroberto9.SidMixer
+StartupWMClass=io.github.sidneyroberto9.Whismur

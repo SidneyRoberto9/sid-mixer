@@ -42,7 +42,7 @@ export type StripContext = {
 
 // Strip from Doop (role=source): header (icon + tag), name and detail, vertical fader with meter, mute and menu, routes.
 export class StripWidget {
-  readonly root = vbox(["sid-strip"], 12)
+  readonly root = vbox(["whismur-strip"], 12)
   // The part that starts a reorder drag: icon, tag, name and detail. Fader and routes never do.
   readonly handle = vbox(["strip-grab"], 12)
   // The ··· button: where this strip's menu opens from.
@@ -56,7 +56,7 @@ export class StripWidget {
   // Takes the tag's place on the main microphone: 112 px of content hold the icon and one pill, not two.
   private readonly badge = new Gtk.Label({
     label: "principal",
-    css_classes: ["sid-badge"],
+    css_classes: ["whismur-badge"],
     valign: Gtk.Align.CENTER,
     visible: false,
   })

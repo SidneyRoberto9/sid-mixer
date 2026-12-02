@@ -15,7 +15,7 @@ export class BusRailItem {
     content.set_valign(Gtk.Align.CENTER)
     content.append(this.code)
     content.append(this.vu)
-    this.root = clickable(new Gtk.Button({ child: content, css_classes: ["sid-rail-item"], focus_on_click: false }))
+    this.root = clickable(new Gtk.Button({ child: content, css_classes: ["whismur-rail-item"], focus_on_click: false }))
     this.root.connect("clicked", onOpen)
   }
 

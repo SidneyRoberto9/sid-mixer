@@ -31,14 +31,14 @@ const sinkOf = (view: Map<number, RawObject>) => parseGraph([...view.values()]).
 const FULL = {
   "default.audio.sink": "bluez_output.x.1",
   "default.audio.source": "alsa_input.mic",
-  "default.configured.audio.sink": "sid-mixer.system",
+  "default.configured.audio.sink": "whismur.system",
 }
 
 test("a pw-dump update lists only the changed keys: the rest of the metadata stays", () => {
-  const view = viewOf([defaults(FULL)], [defaults({ "default.audio.sink": "sid-mixer.system" })])
-  assert.equal(sinkOf(view).sink, "sid-mixer.system")
+  const view = viewOf([defaults(FULL)], [defaults({ "default.audio.sink": "whismur.system" })])
+  assert.equal(sinkOf(view).sink, "whismur.system")
   assert.equal(sinkOf(view).source, "alsa_input.mic")
-  assert.equal(sinkOf(view).configuredSink, "sid-mixer.system")
+  assert.equal(sinkOf(view).configuredSink, "whismur.system")
 })
 
 test("a removal drops the object", () => {
@@ -52,9 +52,9 @@ test("a removal drops the object", () => {
 test("a fresh metadata read heals an update the monitor never received", () => {
   const view = viewOf([defaults(FULL)])
   assert.equal(sinkOf(view).sink, "bluez_output.x.1")
-  const changed = syncMetadata(view, [defaults({ ...FULL, "default.audio.sink": "sid-mixer.system" })])
+  const changed = syncMetadata(view, [defaults({ ...FULL, "default.audio.sink": "whismur.system" })])
   assert.equal(changed, true)
-  assert.equal(sinkOf(view).sink, "sid-mixer.system")
+  assert.equal(sinkOf(view).sink, "whismur.system")
 })
 
 test("a fresh metadata read forgets a key PipeWire deleted", () => {

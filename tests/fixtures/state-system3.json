@@ -22,7 +22,7 @@
       "name": "Som do sistema",
       "originalName": "Som do sistema",
       "detail": "tudo que usa a saída padrão",
-      "pwName": "sid-mixer.system",
+      "pwName": "whismur.system",
       "connected": true,
       "muted": false,
       "volume": 100,

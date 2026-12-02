@@ -135,7 +135,7 @@ test("loadConfig keeps a physical mic as defaultMic and drops bus ids and our ow
   assert.equal(load("B1"), "B1")
   assert.equal(load("B2"), null)
   assert.equal(load("A1"), null)
-  assert.equal(load("sid-mixer.B1.out"), null)
+  assert.equal(load("whismur.B1.out"), null)
   assert.equal(load(""), null)
   assert.equal(load(7), null)
 })
@@ -224,7 +224,7 @@ test("removeBus clears the default mic only when that bus was it", () => {
   assert.equal(removeBus(physical, "B1").prefs.defaultMic, "alsa_input.usb-Blue")
 })
 
-test("removeBus of the last hardware bus stops sid-mixer being the default output", () => {
+test("removeBus of the last hardware bus stops whismur being the default output", () => {
   const prefs = { ...defaultConfig().prefs, defaultOutput: true, previousSink: "old.sink" }
   const two = cfgWith([bus("A1"), bus("A2")], { prefs })
   assert.equal(removeBus(two, "A1").prefs.defaultOutput, true)
@@ -330,7 +330,7 @@ test("setPref accepts a virtual bus or a physical mic id as default mic, or null
   assert.throws(() => setPref(cfg, "defaultMic", "B2"), err("Barramento inexistente"))
   const notAMic = err("Só microfone ou barramento virtual pode ser o microfone principal")
   assert.throws(() => setPref(cfg, "defaultMic", "A1"), notAMic)
-  assert.throws(() => setPref(cfg, "defaultMic", "sid-mixer.B1.out"), notAMic)
+  assert.throws(() => setPref(cfg, "defaultMic", "whismur.B1.out"), notAMic)
 })
 
 test("changeDevice swaps the device and keeps alias, delay and routes", () => {
@@ -437,7 +437,7 @@ test("isBusId tells bus-shaped ids from source ids", () => {
   for (const id of ["A1", "B9"]) {
     assert.equal(isBusId(id), true, id)
   }
-  for (const id of ["system", "A0", "A10", "C1", "app:A1", "sid-mixer.A1", ""]) {
+  for (const id of ["system", "A0", "A10", "C1", "app:A1", "whismur.A1", ""]) {
     assert.equal(isBusId(id), false, id)
   }
 })
@@ -461,13 +461,13 @@ test("names and aliases are capped at 64 characters, counting emoji once", () =>
   assert.deepEqual(validateAlias(cfgWith([bus("B1")]), "B1", limit), { ok: true })
 })
 
-test("previousSink and previousSource never keep one of sid-mixer's own nodes", () => {
+test("previousSink and previousSource never keep one of whismur's own nodes", () => {
   const cfg = cfgWith([], { prefs: { ...defaultConfig().prefs, previousSink: "real.sink" } })
-  assert.equal(setPref(cfg, "previousSink", "sid-mixer.system").prefs.previousSink, "real.sink")
-  assert.equal(setPref(cfg, "previousSource", "sid-mixer.B1.out").prefs.previousSource, null)
+  assert.equal(setPref(cfg, "previousSink", "whismur.system").prefs.previousSink, "real.sink")
+  assert.equal(setPref(cfg, "previousSource", "whismur.B1.out").prefs.previousSource, null)
   assert.equal(setPref(cfg, "previousSource", "real.mic").prefs.previousSource, "real.mic")
   assert.equal(setPref(cfg, "previousSink", null).prefs.previousSink, null)
-  const polluted = JSON.stringify({ prefs: { previousSink: "sid-mixer.system", previousSource: "real.mic" } })
+  const polluted = JSON.stringify({ prefs: { previousSink: "whismur.system", previousSource: "real.mic" } })
   assert.deepEqual(
     [loadConfig(polluted).prefs.previousSink, loadConfig(polluted).prefs.previousSource],
     [null, "real.mic"]

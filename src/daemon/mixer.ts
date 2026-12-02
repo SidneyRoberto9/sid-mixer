@@ -78,13 +78,13 @@ const READY_TIMEOUT_MS = 4000
 // Allow the monitor time to acknowledge writes to controls shared with GNOME.
 const PUSH_MS = 3000
 
-const SYSTEM_NOT_READY = "O som do sistema do sid-mixer ainda está iniciando. Tente de novo em instantes."
+const SYSTEM_NOT_READY = "O som do sistema do Whismur ainda está iniciando. Tente de novo em instantes."
 const MIC_NOT_READY = "O microfone virtual ainda está iniciando. Tente de novo em instantes."
-const NEEDS_OUTPUT = "Conecte uma saída física antes de usar o sid-mixer como padrão"
+const NEEDS_OUTPUT = "Conecte uma saída física antes de usar o Whismur como padrão"
 const DEFAULT_FAILED = "Não consegui trocar o padrão do GNOME. Tente de novo."
 const BEEP_FAILED = "Não consegui tocar o som de teste."
 const BEEP_NO_OUTPUT = "Conecte uma saída física para tocar o som de teste."
-const STOPPING = "O sid-mixer está encerrando. Tente de novo em instantes."
+const STOPPING = "O Whismur está encerrando. Tente de novo em instantes."
 const UNKNOWN_SOURCE = "Fonte inexistente"
 const NO_PREVIOUS_OUTPUT = "Não achei a saída que o GNOME usava antes. Escolha uma em Configurações › Som."
 const MIC_GONE = "Esse microfone não está mais disponível."
@@ -101,7 +101,7 @@ export type MixerOutput = {
 type ControlWrite = { field: "volume"; value: number } | { field: "muted"; value: boolean }
 type ControlPush = { nodeId: number; generation: number | null; until: number }
 
-// A hardware bus whose device is present: only then does sound still come out once sid-mixer is GNOME's default.
+// A hardware bus whose device is present: only then does sound still come out once whismur is GNOME's default.
 const hasConnectedHardware = (cfg: Config, graph: Graph): boolean =>
   cfg.buses.some((bus) => bus.kind === "hardware" && isBusConnected(graph, bus))
 
@@ -156,7 +156,7 @@ export class Mixer {
     })
   }
 
-  // Restores what GNOME had before sid-mixer took over, then stops everything it started. From the first line on
+  // Restores what GNOME had before whismur took over, then stops everything it started. From the first line on
   // nothing starts a pass, a D-Bus change or a loopback any more, and the graph decisions are made on is frozen.
   async shutdown(): Promise<void> {
     this.stopping = true
@@ -341,8 +341,8 @@ export class Mixer {
     }
   }
 
-  // A virtual bus or a physical mic. previousSource is only taken from a default that is not already sid-mixer's own
-  // choice, so changing the main mic again keeps what GNOME had before sid-mixer.
+  // A virtual bus or a physical mic. previousSource is only taken from a default that is not already whismur's own
+  // choice, so changing the main mic again keeps what GNOME had before whismur.
   async setDefaultMic(id: string): Promise<void> {
     this.assertLive()
     if (isBusId(id)) {
@@ -396,7 +396,7 @@ export class Mixer {
     const results = await playTestBeep(targets)
     results.forEach((result, index) => {
       if (!result.ok) {
-        console.log(`sid-mixerd: pw-play into ${targets[index]} failed: ${result.err.trim()}`)
+        console.log(`whismurd: pw-play into ${targets[index]} failed: ${result.err.trim()}`)
       }
     })
     if (!results.some((result) => result.ok)) {
@@ -477,7 +477,7 @@ export class Mixer {
         try {
           await this.pass()
         } catch (error) {
-          console.log(`sid-mixerd: reconcile failed: ${error}`)
+          console.log(`whismurd: reconcile failed: ${error}`)
         }
       } while (this.dirty && !this.stopping)
     })().finally(() => {
@@ -572,7 +572,7 @@ export class Mixer {
     if (stale.length === 0) {
       return true
     }
-    console.log(`sid-mixerd: removing ${stale.length} stale sid-mixer node(s)`)
+    console.log(`whismurd: removing ${stale.length} stale whismur node(s)`)
     await this.destroy(stale.map((node) => node.id))
     this.recheckIn(500)
     this.publish()
@@ -625,7 +625,7 @@ export class Mixer {
     const results = await Promise.all(ids.map((id) => pwDestroy(id)))
     results.forEach((result, index) => {
       if (!result.ok) {
-        console.log(`sid-mixerd: pw-cli destroy ${ids[index]} failed: ${result.err.trim()}`)
+        console.log(`whismurd: pw-cli destroy ${ids[index]} failed: ${result.err.trim()}`)
       }
     })
   }
@@ -655,7 +655,7 @@ export class Mixer {
         const result = await pwLink(outPort, inPort)
         if (!result.ok && !result.err.includes("File exists")) {
           const source = this.sourceOfPort(graph, outPort)
-          console.log(`sid-mixerd: pw-link ${outPort} ${inPort} failed: ${result.err.trim()}`)
+          console.log(`whismurd: pw-link ${outPort} ${inPort} failed: ${result.err.trim()}`)
           this.out.error(source ?? "", "Não consegui conectar essa rota. Tente de novo.")
         }
       })
@@ -708,7 +708,7 @@ export class Mixer {
       }
       for (const result of results) {
         if (!result.ok) {
-          console.log(`sid-mixerd: wpctl for ${targetId} failed: ${result.err.trim()}`)
+          console.log(`whismurd: wpctl for ${targetId} failed: ${result.err.trim()}`)
         }
       }
     })
@@ -874,20 +874,20 @@ export class Mixer {
     const previous = this.cfg.prefs.previousSink
     const node = previous === null ? undefined : nodeByName(graph, previous)
     if (node?.kind === "hw-sink" && holdsDefault(graph.defaults, "sink", isMixerOutput)) {
-      console.log(`sid-mixerd: default output back to ${node.name}`)
+      console.log(`whismurd: default output back to ${node.name}`)
       return (await this.switchDefault(node.id)).ok
     }
     return false
   }
 
-  // Gives the default mic back when sid-mixer holds it: a virtual bus's output, or the physical mic it chose.
+  // Gives the default mic back when whismur holds it: a virtual bus's output, or the physical mic it chose.
   private async restoreMic(fresh = true): Promise<boolean> {
     const graph = await this.restoreGraph(fresh)
     const { defaultMic, previousSource } = this.cfg.prefs
     const node = previousSource === null ? undefined : nodeByName(graph, previousSource)
     const needsRestore = (name: string): boolean => name !== previousSource && isMixerMic(name, defaultMic)
     if (node?.kind === "hw-source" && holdsDefault(graph.defaults, "source", needsRestore)) {
-      console.log(`sid-mixerd: default mic back to ${node.name}`)
+      console.log(`whismurd: default mic back to ${node.name}`)
       return (await this.switchDefault(node.id)).ok
     }
     return false

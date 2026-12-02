@@ -19,7 +19,7 @@ export type DialogHost = {
 export class DialogShell {
   readonly root = new Gtk.Box({
     orientation: Gtk.Orientation.VERTICAL,
-    css_classes: ["sid-dialog"],
+    css_classes: ["whismur-dialog"],
     accessible_role: Gtk.AccessibleRole.DIALOG,
   })
   readonly body = vbox(["dialog-body"], 14)
@@ -65,8 +65,8 @@ export class DialogShell {
     this.closeButton.root.set_sensitive(!locked)
   }
 
-  addButton(label: string, tone: "primary" | "secondary" | "ghost" | "danger", onClick: () => void): SidButton {
-    const button = new SidButton(label, tone, onClick)
+  addButton(label: string, tone: "primary" | "secondary" | "ghost" | "danger", onClick: () => void): WhismurButton {
+    const button = new WhismurButton(label, tone, onClick)
     this.footer.append(button.root)
 
     return button
@@ -74,7 +74,7 @@ export class DialogShell {
 }
 
 // Button from Doop: tones primary / secondary / ghost / danger, with disabled and loading states.
-export class SidButton {
+export class WhismurButton {
   readonly root: Gtk.Button
   private readonly caption: Gtk.Label
   private readonly spinner = new Gtk.Spinner({ halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER, visible: false })
@@ -83,7 +83,9 @@ export class SidButton {
     this.caption = new Gtk.Label({ label })
     const overlay = new Gtk.Overlay({ child: this.caption })
     overlay.add_overlay(this.spinner)
-    this.root = clickable(new Gtk.Button({ child: overlay, css_classes: ["sid-button", tone], focus_on_click: false }))
+    this.root = clickable(
+      new Gtk.Button({ child: overlay, css_classes: ["whismur-button", tone], focus_on_click: false })
+    )
     this.root.connect("clicked", onClick)
   }
 

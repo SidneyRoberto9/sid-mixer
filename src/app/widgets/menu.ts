@@ -143,7 +143,7 @@ const buildItem = (entry: MenuEntry, close: () => void): Gtk.Button => {
     row.append(check)
   }
 
-  const button = clickable(new Gtk.Button({ child: row, css_classes: ["sid-menu-item"], focus_on_click: false }))
+  const button = clickable(new Gtk.Button({ child: row, css_classes: ["whismur-menu-item"], focus_on_click: false }))
   setClass(button, "danger", entry.danger === true)
   setClass(button, "disabled", entry.disabled === true)
   button.set_sensitive(entry.disabled !== true)
@@ -157,7 +157,7 @@ const buildItem = (entry: MenuEntry, close: () => void): Gtk.Button => {
 }
 
 export const buildMenu = (title: string, entries: MenuEntry[], close: () => void): Gtk.Widget => {
-  const menu = vbox(["sid-menu"], 0)
+  const menu = vbox(["whismur-menu"], 0)
   menu.append(clipped(title, ["menu-title"]))
   const items = vbox(["menu-items"], 2)
   for (const entry of entries) {

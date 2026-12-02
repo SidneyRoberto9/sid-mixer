@@ -25,13 +25,13 @@ export type LoopbackSpec = {
 export const systemLoopback = (): LoopbackSpec => ({
   key: SYSTEM_KEY,
   fingerprint: SYSTEM_KEY,
-  label: "sid-mixer",
+  label: "Whismur",
   argv: [
     "pw-loopback",
     "--name",
     SYSTEM_NODE,
     "--capture-props",
-    `{ media.class=Audio/Sink node.name=${SYSTEM_NODE} node.description=${spaJsonString("sid-mixer")} audio.position=[FL FR] }`,
+    `{ media.class=Audio/Sink node.name=${SYSTEM_NODE} node.description=${spaJsonString("Whismur")} audio.position=[FL FR] }`,
     "--playback-props",
     `{ node.name=${SYSTEM_OUT_NODE} node.passive=true node.autoconnect=false audio.position=[FL FR] }`,
   ],
@@ -41,11 +41,11 @@ export const busLoopback = (bus: Bus): LoopbackSpec => {
   const name = busNodeName(bus.id)
   const out = busOutNodeName(bus.id)
   const label = bus.alias === "" ? bus.id : `${bus.id} · ${bus.alias}`
-  const capture = `{ media.class=Audio/Sink node.name=${name} node.description=${spaJsonString(`sid-mixer ${label}`)} }`
+  const capture = `{ media.class=Audio/Sink node.name=${name} node.description=${spaJsonString(`Whismur ${label}`)} }`
   const playback =
     bus.kind === "hardware"
       ? `{ node.name=${out} target.object=${spaJsonString(bus.devicePwName ?? "")} node.dont-reconnect=true node.dont-fallback=true }`
-      : `{ media.class=Audio/Source node.name=${out} node.description=${spaJsonString(`sid-mixer ${label}`)} node.dont-fallback=true }`
+      : `{ media.class=Audio/Source node.name=${out} node.description=${spaJsonString(`Whismur ${label}`)} node.dont-fallback=true }`
   const delay = bus.kind === "hardware" && bus.delayMs > 0 ? ["--delay", String(bus.delayMs / 1000)] : []
   return {
     key: bus.id,
@@ -82,7 +82,7 @@ export class Loopbacks {
   private halted = false
 
   // `canRun` is asked before every (re)start: a bus whose device is gone must not be started, because
-  // WirePlumber could link its output to the default sink (sid-mixer itself) instead.
+  // WirePlumber could link its output to the default sink (whismur itself) instead.
   constructor(private readonly canRun: (key: string) => boolean) {}
 
   keys(): string[] {
@@ -266,7 +266,7 @@ export class Loopbacks {
     try {
       proc = Gio.Subprocess.new(entry.spec.argv, Gio.SubprocessFlags.NONE)
     } catch (error) {
-      console.log(`sid-mixerd: cannot start ${entry.spec.key} loopback: ${error}`)
+      console.log(`whismurd: cannot start ${entry.spec.key} loopback: ${error}`)
       this.exited(entry)
       return
     }
@@ -289,7 +289,7 @@ export class Loopbacks {
     }
     entry.failures = nowMs() - entry.startedAt > STABLE_AFTER_MS ? 1 : entry.failures + 1
     const wait = backoffMs(entry.failures)
-    console.log(`sid-mixerd: ${entry.spec.key} loopback exited, restarting in ${wait} ms`)
+    console.log(`whismurd: ${entry.spec.key} loopback exited, restarting in ${wait} ms`)
     this.respawn(entry, wait)
   }
 

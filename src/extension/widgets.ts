@@ -62,32 +62,32 @@ const FaderSlider = GObject.registerClass(
       const colour = (name: string): unknown => node.lookup_color(name, false)[1]
 
       cr.save()
-      cr.setSourceColor(colour("-sid-track"))
+      cr.setSourceColor(colour("-whismur-track"))
       roundedRect(cr, 0, trackY, width, FADER_TRACK_HEIGHT, FADER_TRACK_HEIGHT / 2)
       cr.fillPreserve()
       cr.clip()
-      cr.setSourceColor(colour("-sid-fill"))
+      cr.setSourceColor(colour("-whismur-fill"))
       cr.rectangle(0, trackY, normalWidth, FADER_TRACK_HEIGHT)
       cr.fill()
-      cr.setSourceColor(colour("-sid-warn"))
+      cr.setSourceColor(colour("-whismur-warn"))
       cr.rectangle(warnX, trackY, warnWidth, FADER_TRACK_HEIGHT)
       cr.fill()
       cr.restore()
 
-      cr.setSourceColor(colour("-sid-notch"))
+      cr.setSourceColor(colour("-whismur-notch"))
       cr.rectangle(notchX, notchY, 1, FADER_NOTCH_HEIGHT)
       cr.fill()
 
       const pressed = this.reactive && this.has_style_pseudo_class("active")
       if (this.reactive && (this.has_key_focus() || this.hover || pressed)) {
-        cr.setSourceColor(colour(this.has_key_focus() ? "-sid-ring-focus" : "-sid-ring-hover"))
+        cr.setSourceColor(colour(this.has_key_focus() ? "-whismur-ring-focus" : "-whismur-ring-hover"))
         roundedRect(cr, thumbX - 2, thumbY - 2, FADER_THUMB_WIDTH + 4, FADER_THUMB_HEIGHT + 4, 8)
         cr.fill()
       }
-      cr.setSourceColor(pressed ? colour("-sid-thumb-active") : node.get_foreground_color())
+      cr.setSourceColor(pressed ? colour("-whismur-thumb-active") : node.get_foreground_color())
       roundedRect(cr, thumbX, thumbY, FADER_THUMB_WIDTH, FADER_THUMB_HEIGHT, FADER_THUMB_WIDTH / 2)
       cr.fill()
-      cr.setSourceColor(colour("-sid-grip"))
+      cr.setSourceColor(colour("-whismur-grip"))
       cr.rectangle(thumbX + FADER_THUMB_WIDTH / 2 - 1, thumbY + 4, 2, FADER_THUMB_HEIGHT - 8)
       cr.fill()
       cr.$dispose()
@@ -169,7 +169,7 @@ const FaderSlider = GObject.registerClass(
 
 export const makeFader = (): Slider & { finishDrag(): void } => {
   const slider = new FaderSlider(0)
-  slider.set_style_class_name("sid-mixer-slider")
+  slider.set_style_class_name("whismur-slider")
   slider.track_hover = true
   slider.connect("notify::hover", () => slider.queue_repaint())
   slider.connect("key-focus-in", () => slider.queue_repaint())
@@ -191,7 +191,7 @@ const fill = (frac: number, from: number, to: number): number => Math.min(Math.m
 // One L/R pair of 3 px bars. Each bar is three contiguous segments (ok, warn, danger) whose widths never change: a level
 // only scales them from the left edge, so the 30 Hz updates repaint without relaying out the menu.
 export class LevelMeter {
-  readonly actor = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-meter" })
+  readonly actor = new St.BoxLayout({ vertical: true, style_class: "whismur-meter" })
   private segments: St.Widget[][] = []
 
   constructor() {
@@ -199,11 +199,11 @@ export class LevelMeter {
     const warnWidth = Math.round(METER_WARN_END * FADER_WIDTH) - okWidth
     const widths = [okWidth, warnWidth, FADER_WIDTH - okWidth - warnWidth]
     for (let channel = 0; channel < 2; channel++) {
-      const bar = new St.BoxLayout({ style_class: "sid-mixer-meter-bar", clip_to_allocation: true })
+      const bar = new St.BoxLayout({ style_class: "whismur-meter-bar", clip_to_allocation: true })
       bar.set_width(FADER_WIDTH)
       this.segments.push(
         ["ok", "warn", "danger"].map((tone, index) => {
-          const segment = new St.Widget({ style_class: `sid-mixer-meter-${tone}`, scale_x: 0 })
+          const segment = new St.Widget({ style_class: `whismur-meter-${tone}`, scale_x: 0 })
           segment.set_width(widths[index] ?? 0)
           segment.set_pivot_point(0, 0.5)
           bar.add_child(segment)
@@ -229,7 +229,7 @@ export type IconTone = "dim" | "ink" | "faint" | "danger" | "accent" | "onAccent
 
 export const iconButton = (icon: IconName, tone: IconTone, label: string): St.Button => {
   return new St.Button({
-    style_class: "sid-mixer-icon-button",
+    style_class: "whismur-icon-button",
     can_focus: true,
     reactive: true,
     track_hover: true,
@@ -249,7 +249,7 @@ const centred = (text: string): St.Label =>
 
 export const routeToggle = (label: string): St.Button =>
   new St.Button({
-    style_class: "sid-mixer-route",
+    style_class: "whismur-route",
     child: centred(label),
     can_focus: true,
     reactive: true,
@@ -259,7 +259,7 @@ export const routeToggle = (label: string): St.Button =>
 
 export const actionButton = (label: string, tone: "primary" | "secondary"): St.Button =>
   new St.Button({
-    style_class: `sid-mixer-button sid-mixer-button-${tone}`,
+    style_class: `whismur-button whismur-button-${tone}`,
     child: centred(label),
     can_focus: true,
     reactive: true,

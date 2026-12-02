@@ -1,10 +1,10 @@
 import { errorMessage } from "../util.js"
 import { TextField } from "./fields.js"
-import { centered, type DialogHost, DialogShell, SidButton } from "./shell.js"
+import { centered, type DialogHost, DialogShell, WhismurButton } from "./shell.js"
 
 const normalise = (text: string): string => text.replace(/\s+/g, "").toLowerCase()
 
-// 2.9 · Renomear: a source name only exists inside sid-mixer; a bus alias must be unique and never changes the code.
+// 2.9 · Renomear: a source name only exists inside whismur; a bus alias must be unique and never changes the code.
 export const openRename = (host: DialogHost, targetId: string): void => {
   const state = host.state()
   const source = state?.sources.find((candidate) => candidate.id === targetId)
@@ -19,12 +19,12 @@ export const openRename = (host: DialogHost, targetId: string): void => {
     : new TextField(
         "Apelido",
         bus?.alias ?? "",
-        `O código ${targetId} não muda. Outros apps veem “sid-mixer ${bus?.label ?? targetId}”.`
+        `O código ${targetId} não muda. Outros apps veem “Whismur ${bus?.label ?? targetId}”.`
       )
   dialog.body.append(field.root)
-  let reset: SidButton | null = null
+  let reset: WhismurButton | null = null
   if (source) {
-    reset = new SidButton("Voltar ao nome original", "ghost", () => {
+    reset = new WhismurButton("Voltar ao nome original", "ghost", () => {
       field.entry.set_text(source.originalName)
       submit("")
     })
@@ -35,7 +35,7 @@ export const openRename = (host: DialogHost, targetId: string): void => {
   const save = dialog.addButton("Salvar", "primary", () => submit(field.value.trim()))
   const baseHint = source
     ? `Nome original: ${source.originalName} · ${source.detail}`
-    : `O código ${targetId} não muda. Outros apps veem “sid-mixer ${targetId}${field.value.trim() ? ` · ${field.value.trim()}` : ""}”.`
+    : `O código ${targetId} não muda. Outros apps veem “Whismur ${targetId}${field.value.trim() ? ` · ${field.value.trim()}` : ""}”.`
 
   const validate = (): void => {
     const text = field.value
@@ -52,7 +52,7 @@ export const openRename = (host: DialogHost, targetId: string): void => {
     field.set(
       "rest",
       bus
-        ? `O código ${targetId} não muda. Outros apps veem “sid-mixer ${targetId}${text.trim() ? ` · ${text.trim()}` : ""}”.`
+        ? `O código ${targetId} não muda. Outros apps veem “Whismur ${targetId}${text.trim() ? ` · ${text.trim()}` : ""}”.`
         : baseHint
     )
     save.setEnabled(true)

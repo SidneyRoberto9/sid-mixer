@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in sid-mixer does not work as expected
+description: Something in whismur does not work as expected
 labels: ["bug"]
 body:
   - type: markdown
@@ -57,7 +57,7 @@ body:
     id: logs
     attributes:
       label: Daemon logs
-      description: Output of `journalctl --user -u sid-mixerd -n 100`.
+      description: Output of `journalctl --user -u whismurd -n 100`.
       render: shell
   - type: textarea
     id: screenshots

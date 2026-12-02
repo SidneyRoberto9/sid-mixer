@@ -4,7 +4,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js"
 import { clearIconCache } from "./icons.js"
 import { Indicator } from "./indicator.js"
 
-export default class SidMixerExtension extends Extension {
+export default class WhismurExtension extends Extension {
   private indicator: Indicator | null = null
   private stopShot: (() => void) | null = null
 
@@ -24,9 +24,9 @@ export default class SidMixerExtension extends Extension {
   }
 
   // Screenshot hook for README and review images. devShot.js is not part of the shipped extension: it is only
-  // imported, and only when SID_MIXER_SCREENSHOT is set, so a normal session never looks for it.
+  // imported, and only when WHISMUR_SCREENSHOT is set, so a normal session never looks for it.
   private loadDevShot(indicator: Indicator): void {
-    if (!GLib.getenv("SID_MIXER_SCREENSHOT")) {
+    if (!GLib.getenv("WHISMUR_SCREENSHOT")) {
       return
     }
     import("./devShot.js")
@@ -37,7 +37,7 @@ export default class SidMixerExtension extends Extension {
       })
       .catch((error: unknown) => {
         // biome-ignore lint/suspicious/noConsole: extensions report failures to the shell journal
-        console.error(`sid-mixer: screenshot hook not loaded: ${error}`)
+        console.error(`whismur: screenshot hook not loaded: ${error}`)
       })
   }
 }

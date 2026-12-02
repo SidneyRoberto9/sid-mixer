@@ -41,7 +41,7 @@ const gicon = (name: IconName): Gio.FileIcon => {
 export const icon = (name: IconName, size = 16): Gtk.Image => {
   const image = Gtk.Image.new_from_gicon(gicon(name))
   image.set_pixel_size(size)
-  image.add_css_class("sid-icon")
+  image.add_css_class("whismur-icon")
 
   return image
 }

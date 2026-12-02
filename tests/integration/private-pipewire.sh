@@ -7,7 +7,7 @@
 #   bash tests/integration/private-pipewire.sh stop            # uses $SID_PRIVATE_PIPEWIRE, or pass the directory
 #
 # `start` prints `export` lines on stdout (everything else goes to stderr), e.g.
-#   export SID_PRIVATE_PIPEWIRE=/tmp/sid-mixer-private.AbC123 PIPEWIRE_RUNTIME_DIR=... PULSE_SERVER=unix:.../native ...
+#   export SID_PRIVATE_PIPEWIRE=/tmp/whismur-private.AbC123 PIPEWIRE_RUNTIME_DIR=... PULSE_SERVER=unix:.../native ...
 # Smoke test example (private-sink-1 is the default output, so use another sink for the bus device):
 #   SMOKE_SINK=private-sink-2 SMOKE_CONFIG=$SID_PRIVATE_PIPEWIRE/smoke-config bash tests/integration/smoke.sh
 #
@@ -93,7 +93,7 @@ start() {
   [ "$sinks" -ge 1 ] || usage
   for tool in pipewire wireplumber pipewire-pulse pw-loopback pw-cli dbus-daemon wpctl pactl; do need "$tool"; done
 
-  if [ -z "$dir" ]; then dir=$(mktemp -d /tmp/sid-mixer-private.XXXXXX); else mkdir -p "$dir"; fi
+  if [ -z "$dir" ]; then dir=$(mktemp -d /tmp/whismur-private.XXXXXX); else mkdir -p "$dir"; fi
   dir=$(realpath -e -- "$dir")
   [ ! -e "$dir/pids" ] || { echo "private-pipewire: $dir is already running" >&2; exit 1; }
   mkdir -p "$dir/run" "$dir/xdg" "$dir/config/pipewire/pipewire.conf.d" "$dir/config/wireplumber/main.lua.d" \

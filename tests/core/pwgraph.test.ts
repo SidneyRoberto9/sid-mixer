@@ -111,8 +111,8 @@ test("ignores non-audio nodes", () => {
   assert.equal(nodeById(45).kind, "other")
 })
 
-test("nodes named sid-mixer.* are kind sid even when they are Audio/Sink", () => {
-  const parsed = parseGraph([synthetic(900, { "node.name": "sid-mixer.A1", "media.class": "Audio/Sink" })])
+test("nodes named whismur.* are kind sid even when they are Audio/Sink", () => {
+  const parsed = parseGraph([synthetic(900, { "node.name": "whismur.A1", "media.class": "Audio/Sink" })])
   assert.equal(parsed.nodes.get(900)?.kind, "sid")
 })
 

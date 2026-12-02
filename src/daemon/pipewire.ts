@@ -80,7 +80,7 @@ export class PwMonitor {
     try {
       proc = Gio.Subprocess.new(["pw-dump", "--monitor", "--no-colors"], Gio.SubprocessFlags.STDOUT_PIPE)
     } catch (error) {
-      console.log(`sid-mixerd: cannot start pw-dump: ${error}`)
+      console.log(`whismurd: cannot start pw-dump: ${error}`)
       this.lost()
       return
     }
@@ -112,7 +112,7 @@ export class PwMonitor {
           try {
             this.apply(JSON.parse(buffer.join("\n")) as RawObject[])
           } catch (error) {
-            console.log(`sid-mixerd: unreadable pw-dump batch: ${error}`)
+            console.log(`whismurd: unreadable pw-dump batch: ${error}`)
           }
           buffer.length = 0
         }
@@ -193,7 +193,7 @@ export class PwMonitor {
         this.schedule()
       }
     } catch (error) {
-      console.log(`sid-mixerd: unreadable pw-dump metadata: ${error}`)
+      console.log(`whismurd: unreadable pw-dump metadata: ${error}`)
     }
   }
 
@@ -273,7 +273,7 @@ const beepWav = (): Uint8Array => {
 // Plays into every given sink at once (one pw-play each), so the beep comes out of every output together. The streams
 // carry BEEP_APP_NAME: core knows them, keeps their links into the bus sinks and does not show them as an app.
 export const playTestBeep = async (targets: string[]): Promise<Result[]> => {
-  const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), "sid-mixer-beep.wav"])
+  const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), "whismur-beep.wav"])
   if (!beepWritten) {
     GLib.file_set_contents(path, beepWav())
     beepWritten = true

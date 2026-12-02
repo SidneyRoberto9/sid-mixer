@@ -12,19 +12,19 @@ type EmptyOptions = {
 }
 
 export const emptyState = ({ icon, title, text, action }: EmptyOptions): St.BoxLayout => {
-  const box = new St.BoxLayout({ vertical: true, style_class: "sid-mixer-empty" })
+  const box = new St.BoxLayout({ vertical: true, style_class: "whismur-empty" })
   const iconBox = new St.Bin({
-    style_class: "sid-mixer-empty-icon",
+    style_class: "whismur-empty-icon",
     child: makeIcon(icon, "danger"),
     x_align: Clutter.ActorAlign.CENTER,
   })
   iconBox.set_size(40, 40)
-  const body = label("sid-mixer-empty-text", text)
+  const body = label("whismur-empty-text", text)
   body.clutter_text.set({ line_wrap: true, ellipsize: Pango.EllipsizeMode.NONE })
-  const actionBox = new St.BoxLayout({ style_class: "sid-mixer-empty-action", x_align: Clutter.ActorAlign.CENTER })
+  const actionBox = new St.BoxLayout({ style_class: "whismur-empty-action", x_align: Clutter.ActorAlign.CENTER })
   actionBox.add_child(action)
   box.add_child(iconBox)
-  box.add_child(label("sid-mixer-empty-title", title))
+  box.add_child(label("whismur-empty-title", title))
   box.add_child(body)
   box.add_child(actionBox)
 

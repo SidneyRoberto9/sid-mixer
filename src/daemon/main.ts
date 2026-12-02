@@ -17,7 +17,7 @@ const mixer = new Mixer(new Store(), {
   error: (targetId, message) => service?.emit("Error", targetId, message),
 })
 
-// One line per D-Bus method of shared/io.github.sidneyroberto9.SidMixer.xml; all logic lives in Mixer and core/.
+// One line per D-Bus method of shared/io.github.sidneyroberto9.Whismur.xml; all logic lives in Mixer and core/.
 const methods: Record<string, Method> = {
   GetState: () => mixer.stateJson(),
   ListDevices: (direction: DeviceDirection) => mixer.listDevices(direction),
@@ -52,16 +52,16 @@ const stop = async (): Promise<void> => {
     return
   }
   stopping = true
-  console.log("sid-mixerd: stopping")
+  console.log("whismurd: stopping")
   GLib.timeout_add(GLib.PRIORITY_DEFAULT, SHUTDOWN_TIMEOUT_MS, () => {
-    console.log("sid-mixerd: shutdown timed out")
+    console.log("whismurd: shutdown timed out")
     System.exit(0)
     return GLib.SOURCE_REMOVE
   })
   try {
     await mixer.shutdown()
   } catch (error) {
-    console.log(`sid-mixerd: shutdown failed: ${error}`)
+    console.log(`whismurd: shutdown failed: ${error}`)
   }
   loop.quit()
 }
@@ -77,11 +77,11 @@ publish(methods, {
   onAcquired: (acquired) => {
     service = acquired
     mixer.start()
-    console.log("sid-mixerd: started")
+    console.log("whismurd: started")
   },
   onLost: (connection) => {
-    // Another sid-mixerd owns the name: leave quietly (exit 0, so systemd does not restart-loop).
-    console.log(connection === null ? "sid-mixerd: no session bus" : "sid-mixerd: already running")
+    // Another whismurd owns the name: leave quietly (exit 0, so systemd does not restart-loop).
+    console.log(connection === null ? "whismurd: no session bus" : "whismurd: already running")
     System.exit(connection === null ? 1 : 0)
   },
 })

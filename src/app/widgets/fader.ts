@@ -76,7 +76,7 @@ export class Fader {
     this.track.put(this.boost, 0, 0)
     this.track.put(this.notch, 0, 0)
     this.track.put(this.thumb, 0, 0)
-    this.root = new Gtk.Grid({ css_classes: ["sid-fader", options.orientation] })
+    this.root = new Gtk.Grid({ css_classes: ["whismur-fader", options.orientation] })
     this.build()
     this.wireInput()
     this.layoutTrack()
